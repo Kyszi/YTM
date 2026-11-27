@@ -33,10 +33,12 @@ jobs:
       - run: npm run typecheck
       - run: npm test
 
+      # Publish owner/repo (Kyszi/YTM) come from electron-builder.yml. Do not pass -c.publish.* flags here:
+      # PowerShell splits them at the dot and electron-builder then tries to open '.publish.repo=YTM' as a file.
       # Optional code signing: add CSC_LINK (base64 .pfx or URL) and CSC_KEY_PASSWORD as repository
       # secrets. While they are empty, electron-builder skips signing and the build stays unsigned.
       - name: Build Windows installer + portable exe
-        run: npm run dist:win -- -c.publish.owner=${{ github.repository_owner }} -c.publish.repo=${{ github.event.repository.name }}
+        run: npm run dist:win
         env:
           CSC_LINK: ${{ secrets.CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
