@@ -1,7 +1,7 @@
 {
 	"$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
 	"Name": "YTM Desktop",
-	"Version": "0.3.0.0",
+	"Version": "1.0.0.0",
 	"Author": "YTM Desktop contributors",
 	"UUID": "com.ytmdesktop.streamdeck",
 	"Description": "Control YTM Desktop (YouTube Music) from your Stream Deck: one-click pairing, play/pause with album art and title, skip, like, shuffle, repeat, volume dial, playlists, equalizer presets and a sleep timer.",

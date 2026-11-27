@@ -43,7 +43,8 @@ export const streamDeckApiPlugin: PluginDefinition = {
       now: () => Date.now(),
       token: currentToken,
       // Our own consent panel (see WindowManager.askPairing): Deny is the default, Esc / click-away / closing all deny.
-      confirm: ({ client, code }) => windows.askPairing({ client, code })
+      confirm: ({ client, code }) => windows.askPairing({ client, code }),
+      onPending: () => watchPairing() // keep the status label honest until the request settles
     })
 
     let lastStatus = ''
@@ -62,6 +63,20 @@ export const streamDeckApiPlugin: PluginDefinition = {
     }
     let lastRunning: { port: number; clients: number } | null = null
     const republish = (): void => publish(lastRunning)
+
+    // The status label only changes by itself while a pairing is armed or pending (a prompt is open, the 2 minute window
+    // runs out). So a 1.5 s poll exists only during that time; it used to tick for the whole life of the app.
+    let pairingWatch: NodeJS.Timeout | null = null
+    const watchPairing = (): void => {
+      if (pairingWatch) return
+      pairingWatch = setInterval(() => {
+        republish()
+        if (!pairing.isPending() && !pairing.armedUntilMs() && pairingWatch) {
+          clearInterval(pairingWatch)
+          pairingWatch = null
+        }
+      }, 1500)
+    }
 
     // The three features a key can toggle, as a small read-only summary (the keys show the state).
     const extras = (): Record<string, unknown> => {
@@ -172,6 +187,7 @@ export const streamDeckApiPlugin: PluginDefinition = {
         pairing.arm()
         if (armedTimer) clearTimeout(armedTimer)
         armedTimer = setTimeout(republish, ARM_TTL_MS + 100) // the "ready to pair" state expires on its own
+        watchPairing()
         republish()
       } else if (actionId === 'regenerate') {
         pairing.reset()
@@ -179,13 +195,10 @@ export const streamDeckApiPlugin: PluginDefinition = {
       }
     })
 
-    // Keep the "waiting for approval" label honest while the prompt is open.
-    const poll = setInterval(republish, 1500)
-
     void restart()
 
     return async () => {
-      clearInterval(poll)
+      if (pairingWatch) clearInterval(pairingWatch)
       if (armedTimer) clearTimeout(armedTimer)
       pairing.reset()
       await restarting

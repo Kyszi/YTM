@@ -28,11 +28,11 @@ electronLanguages:
 forceCodeSigning: false
 
 # Auto-update feed (electron-updater). CI overrides owner/repo from the GitHub repository;
-# for local builds, replace OWNER below with your GitHub user or organization.
+# local builds use the owner/repo below.
 publish:
   provider: github
-  owner: OWNER
-  repo: ytm-desktop
+  owner: Kyszi
+  repo: YTM
   releaseType: release
 
 win:

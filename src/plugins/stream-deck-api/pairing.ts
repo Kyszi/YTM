@@ -17,6 +17,8 @@ export interface PairingDeps {
   confirm(info: { client: string; code: string }): Promise<boolean>
   /** The current API token, or null when the API does not require one. */
   token(): string | null
+  /** Called when a pairing request becomes pending, so the owner can watch the status only while it matters. */
+  onPending?(): void
 }
 
 export type PairRequestResult =
@@ -108,6 +110,7 @@ export class PairingManager {
     const pollKey = randomBytes(24).toString('hex')
     const entry: Pending = { id: randomBytes(12).toString('hex'), keyHash: sha(pollKey), state: 'pending', expiresAt: now + PENDING_TTL_MS }
     this.pending = entry
+    this.deps.onPending?.()
 
     const autoApproved = this.isArmed()
     if (autoApproved) {

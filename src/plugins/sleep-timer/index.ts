@@ -65,7 +65,14 @@ export const sleepTimerPlugin: PluginDefinition = {
       }
     })
 
+    // The 250 ms tick only exists while a timer is running (it used to tick for the whole life of the app).
+    let interval: NodeJS.Timeout | null = null
     timer.onChange((s) => {
+      if (s.active && !interval) interval = setInterval(() => timer.tick(), 250)
+      else if (!s.active && interval) {
+        clearInterval(interval)
+        interval = null
+      }
       if (!s.active) ctx.setStatus({})
       else
         ctx.setStatus({
@@ -75,8 +82,6 @@ export const sleepTimerPlugin: PluginDefinition = {
           mode: s.mode?.kind === 'end-of-track' ? 'End of track' : `${s.mode?.kind === 'minutes' ? s.mode.minutes : ''} min`
         })
     })
-
-    const interval = setInterval(() => timer.tick(), 250)
 
     const startWith = (value: string): void => {
       timer.start(toMode(value, Number(ctx.settings.get().customMinutes)))
@@ -99,7 +104,7 @@ export const sleepTimerPlugin: PluginDefinition = {
     ])
 
     return () => {
-      clearInterval(interval)
+      if (interval) clearInterval(interval)
       timer.cancel()
     }
   }
