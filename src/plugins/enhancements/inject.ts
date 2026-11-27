@@ -1,0 +1,267 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
+export interface BarConfig {
+  quickButtons: boolean
+  qualityBadge: boolean
+  statusPill: boolean
+}
+
+/**
+ * In-page player-bar enhancements: quick-access buttons, an audio quality badge and a "playing on" pill.
+ * Serialized with toString (self-contained); `describe` is shared/themes.describeAudioFormat passed in.
+ *
+ * Error boundary: every piece runs inside its own try/catch on a slow timer, and each piece only touches
+ * elements it created itself. If YouTube changes its markup the worst case is that a button or badge does
+ * not appear; playback and the rest of the page are never affected.
+ */
+export function playerBarBridge(describe: (codecs: string) => string): void {
+  const w = window as any
+  if (w.__ytmdBar && typeof w.__ytmdBar.destroy === 'function') w.__ytmdBar.destroy()
+  const doc = document
+  // NOTE: keep in sync with PAGE_EVENT_ACTION in src/shared/constants.ts (tests/enhancements.test.ts checks).
+  const EVENT = '__ytmd:action'
+  let cfg: BarConfig = { quickButtons: true, qualityBadge: true, statusPill: true }
+  // What the account says was last played on another device (set by the Other Devices plugin; null = nothing to show).
+  let remote: { title: string; artist: string; playing: boolean } | null = null
+
+  const send = (action: string): void => {
+    try {
+      w.dispatchEvent(new CustomEvent(EVENT, { detail: action }))
+    } catch {
+      /* page is going away */
+    }
+  }
+  const svg = (path: string): any => {
+    const ns = 'http://www.w3.org/2000/svg'
+    const s = doc.createElementNS(ns, 'svg')
+    s.setAttribute('viewBox', '0 0 24 24')
+    s.setAttribute('width', '20')
+    s.setAttribute('height', '20')
+    s.setAttribute('aria-hidden', 'true')
+    const p = doc.createElementNS(ns, 'path')
+    p.setAttribute('d', path)
+    p.setAttribute('fill', 'currentColor')
+    s.appendChild(p)
+    return s
+  }
+  const button = (title: string, path: string, action: string, low = false): any => {
+    const b = doc.createElement('button')
+    b.type = 'button'
+    b.className = 'ytmd-bar-btn'
+    if (low) b.setAttribute('data-ytmd-low', '')
+    b.title = title
+    b.setAttribute('aria-label', title)
+    b.appendChild(svg(path))
+    b.addEventListener('click', () => send(action))
+    return b
+  }
+
+  // ---- status chip ("Playing on this PC"): lives INSIDE the quick-button cluster so it can never float over the sidebar
+  const pill = doc.createElement('div')
+  pill.id = 'ytmd-status'
+  const dot = doc.createElement('span')
+  dot.className = 'ytmd-status-dot'
+  const label = doc.createElement('span')
+  label.className = 'ytmd-status-text'
+  pill.append(dot, label)
+  pill.addEventListener('click', () => {
+    if (pill.classList.contains('elsewhere')) send('continue-remote')
+  })
+
+  // ---- quick buttons (all Material-style filled glyphs on a 24px grid, rendered at 20px)
+  const group = doc.createElement('div')
+  group.className = 'ytmd-bar-actions'
+  group.append(
+    pill,
+    button('Mini player', 'M19 7H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2zm0 10H5V9h14v8zm-6-3h5v-3h-5v3z', 'mini-player'),
+    button('Equalizer & sound', 'M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z', 'eq'),
+    button('Audio visualizer', 'M4 14h2v6H4v-6zm4-6h2v12H8V8zm4-4h2v16h-2V4zm4 7h2v9h-2v-9zm4 3h2v6h-2v-6z', 'visualizer', true),
+    button('Sleep timer', 'M12.3 3a9 9 0 1 0 8.7 11.4A7 7 0 0 1 12.3 3z', 'sleep'),
+    button('Devices & integrations', 'M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-5v2h2v2H9v-2h2v-2H6a2 2 0 0 1-2-2V6zm2 0v9h12V6H6z', 'devices', true)
+  )
+
+  // ---- quality badge
+  const badge = doc.createElement('span')
+  badge.className = 'ytmd-quality'
+  badge.title = 'Audio format being played (from the player stats)'
+
+  const guarded = (fn: () => void): void => {
+    try {
+      fn()
+    } catch {
+      /* never let a markup change surface as an error */
+    }
+  }
+
+  const mount = (): void => {
+    guarded(() => {
+      const host = doc.querySelector('ytmusic-player-bar .right-controls-buttons')
+      if (cfg.quickButtons && host && !group.isConnected) host.insertBefore(group, host.firstChild)
+      if (!cfg.quickButtons && group.isConnected) group.remove()
+    })
+    guarded(() => {
+      const left = doc.querySelector('ytmusic-player-bar .left-controls')
+      if (cfg.qualityBadge && left && !badge.isConnected) left.appendChild(badge)
+      if (!cfg.qualityBadge && badge.isConnected) badge.remove()
+    })
+    guarded(() => {
+      pill.style.display = cfg.statusPill ? '' : 'none'
+    })
+  }
+
+  let lastQuality = 0
+  const update = (): void => {
+    mount()
+    guarded(() => {
+      const video = doc.querySelector('video') as HTMLVideoElement | null
+      const playing = !!video && !video.paused && !video.ended
+      const elsewhere = !!remote && !playing
+      pill.classList.toggle('playing', playing)
+      pill.classList.toggle('elsewhere', elsewhere)
+      if (elsewhere && remote) {
+        // textContent only: the title came from the page's own data, never markup.
+        label.textContent = 'Other device: ' + remote.title
+        pill.title = (remote.playing ? 'Probably playing' : 'Last played') + ' on another device: ' + remote.title + (remote.artist ? ' - ' + remote.artist : '') + '. Click to continue here.'
+      } else {
+        label.textContent = playing ? 'This PC: playing' : video && video.currentSrc ? 'This PC: paused' : 'This PC: idle'
+        pill.title = playing ? 'Playing on this PC' : video && video.currentSrc ? 'Paused on this PC' : 'Nothing playing on this PC'
+      }
+    })
+    guarded(() => {
+      const now = Date.now()
+      if (!cfg.qualityBadge || now - lastQuality < 3000) return
+      lastQuality = now
+      const player = doc.getElementById('movie_player') as any
+      const stats = player && typeof player.getStatsForNerds === 'function' ? player.getStatsForNerds() : null
+      const text = stats && typeof stats.codecs === 'string' ? describe(stats.codecs) : ''
+      if (badge.textContent !== text) badge.textContent = text
+      badge.style.display = text ? '' : 'none'
+    })
+  }
+
+  // Play state and the codec badge follow the <video>'s own events; the heartbeat is only a slow safety net.
+  let hookedVideo: any = null
+  const onMedia = (): void => {
+    lastQuality = 0
+    update()
+  }
+  const MEDIA_EVENTS = ['play', 'pause', 'ended', 'loadedmetadata', 'emptied']
+  const hookVideo = (): void => {
+    const v = doc.querySelector('video')
+    if (!v || v === hookedVideo) return
+    if (hookedVideo) for (const name of MEDIA_EVENTS) hookedVideo.removeEventListener(name, onMedia)
+    hookedVideo = v
+    for (const name of MEDIA_EVENTS) v.addEventListener(name, onMedia)
+  }
+  const heartbeat = (): void => {
+    if (doc.hidden) return
+    hookVideo()
+    update()
+    // update() above already mounts a cluster that went missing (e.g. the player bar was replaced without a page-transition
+    // event). If it is still not mounted the bar is not there yet: observe so it is mounted the moment it appears.
+    if (!mounted()) watch()
+  }
+  const timer = w.setInterval(heartbeat, 5000)
+  update()
+  hookVideo()
+
+  /**
+   * ... and three ways to MOUNT that do not depend on timing, so the cluster appears however slowly the page loads:
+   *  1. a MutationObserver: the moment YouTube Music inserts (or re-inserts) the player bar, we mount next to it;
+   *  2. a retry loop with backoff (150 ms doubling up to 3 s) that runs until the first successful mount and again
+   *     whenever the cluster goes missing;
+   *  3. re-checks on every page transition, tab visibility change, focus and bfcache restore.
+   */
+  const mounted = (): boolean => group.isConnected && (!cfg.qualityBadge || badge.isConnected)
+  let scheduled: any = null
+  const schedule = (): void => {
+    if (scheduled) return
+    scheduled = w.setTimeout(() => {
+      scheduled = null
+      mount()
+    }, 60)
+  }
+  const observer = new MutationObserver(() => {
+    if (!mounted()) schedule()
+    else unwatch() // mounted: stop being woken by every DOM change YouTube Music makes
+  })
+  const watchTarget = doc.documentElement
+  let watching = false
+  const watch = (): void => {
+    if (watching || !watchTarget) return
+    watching = true
+    observer.observe(watchTarget, { childList: true, subtree: true })
+  }
+  const unwatch = (): void => {
+    if (!watching) return
+    watching = false
+    observer.disconnect()
+  }
+  watch()
+
+  let retryTimer: any = null
+  let delay = 150
+  const retry = (): void => {
+    retryTimer = null
+    mount()
+    if (mounted()) {
+      delay = 150
+      unwatch()
+      return
+    }
+    delay = Math.min(3000, delay * 2)
+    retryTimer = w.setTimeout(retry, delay)
+  }
+  const kick = (): void => {
+    delay = 150
+    if (!retryTimer) retryTimer = w.setTimeout(retry, 0)
+  }
+  kick()
+
+  const onNavigate = (): void => {
+    lastQuality = 0
+    watch()
+    kick()
+    w.setTimeout(update, 50)
+    w.setTimeout(update, 600)
+  }
+  const onVisible = (): void => {
+    if (!doc.hidden) onNavigate()
+  }
+  doc.addEventListener('yt-navigate-finish', onNavigate)
+  doc.addEventListener('visibilitychange', onVisible)
+  w.addEventListener('focus', onNavigate)
+  w.addEventListener('pageshow', onNavigate)
+
+  w.__ytmdBar = {
+    /** `{ title, artist, playing }` or null. Validated here too: it is rendered, so only plain bounded strings pass. */
+    setRemote(next: any): void {
+      const ok = next && typeof next.title === 'string' && typeof next.artist === 'string'
+      remote = ok ? { title: next.title.slice(0, 120), artist: next.artist.slice(0, 120), playing: next.playing === true } : null
+      update()
+    },
+    setConfig(next: Partial<BarConfig>): void {
+      cfg = {
+        quickButtons: next.quickButtons === undefined ? cfg.quickButtons : !!next.quickButtons,
+        qualityBadge: next.qualityBadge === undefined ? cfg.qualityBadge : !!next.qualityBadge,
+        statusPill: next.statusPill === undefined ? cfg.statusPill : !!next.statusPill
+      }
+      lastQuality = 0
+      update()
+    },
+    destroy(): void {
+      w.clearInterval(timer)
+      observer.disconnect()
+      if (hookedVideo) for (const name of MEDIA_EVENTS) hookedVideo.removeEventListener(name, onMedia)
+      if (retryTimer) w.clearTimeout(retryTimer)
+      if (scheduled) w.clearTimeout(scheduled)
+      doc.removeEventListener('yt-navigate-finish', onNavigate)
+      doc.removeEventListener('visibilitychange', onVisible)
+      w.removeEventListener('focus', onNavigate)
+      w.removeEventListener('pageshow', onNavigate)
+      group.remove()
+      badge.remove()
+      delete w.__ytmdBar
+    }
+  }
+}

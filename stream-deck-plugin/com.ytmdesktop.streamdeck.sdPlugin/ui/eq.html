@@ -1,0 +1,25 @@
+<!doctype html>
+<html>
+	<head>
+		<meta charset="utf-8" />
+		<title>YTM Desktop equalizer preset</title>
+		<script src="vendor/sdpi-components.js"></script>
+	</head>
+	<body>
+		<sdpi-item label="Preset">
+			<sdpi-select setting="preset" default="bass-boost">
+				<option value="flat">Flat</option>
+				<option value="bass-boost">Bass boost</option>
+				<option value="electronic">Electronic / Dubstep</option>
+				<option value="hip-hop">Hip-Hop</option>
+				<option value="vocal">Vocal</option>
+				<option value="late-night">Late night</option>
+				<option value="treble-boost">Treble boost</option>
+				<option value="rock">Rock</option>
+				<option value="loudness">Loudness</option>
+			</sdpi-select>
+		</sdpi-item>
+		<div id="pairing-root"></div>
+		<script src="inspector.js"></script>
+	</body>
+</html>

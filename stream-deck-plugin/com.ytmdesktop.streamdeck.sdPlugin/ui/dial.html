@@ -1,0 +1,30 @@
+<!doctype html>
+<html>
+	<head>
+		<meta charset="utf-8" />
+		<title>YTM Desktop dial</title>
+		<script src="vendor/sdpi-components.js"></script>
+	</head>
+	<body>
+		<sdpi-item label="Rotate">
+			<sdpi-select setting="rotate" default="volume">
+				<option value="volume">Volume</option>
+				<option value="seek">Scrub through the track</option>
+			</sdpi-select>
+		</sdpi-item>
+		<sdpi-item label="Press">
+			<sdpi-select setting="press" default="mute">
+				<option value="mute">Mute / unmute</option>
+				<option value="play-pause">Play / pause</option>
+			</sdpi-select>
+		</sdpi-item>
+		<sdpi-item label="Step">
+			<sdpi-range setting="step" min="1" max="20" default="2" showlabels></sdpi-range>
+		</sdpi-item>
+		<sdpi-item>
+			<sdpi-note>Step is percent per click for volume, seconds per click for scrubbing (default 5).</sdpi-note>
+		</sdpi-item>
+		<div id="pairing-root"></div>
+		<script src="inspector.js"></script>
+	</body>
+</html>

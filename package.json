@@ -1,0 +1,60 @@
+{
+  "name": "ytm-desktop",
+  "version": "0.3.0",
+  "description": "YouTube Music desktop app for Windows with built-in Elgato Stream Deck control",
+  "private": true,
+  "main": "./out/main/index.js",
+  "author": "YTM Desktop contributors",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "workspaces": [
+    "stream-deck-plugin"
+  ],
+  "scripts": {
+    "postinstall": "node scripts/ensure-electron.mjs --soft",
+    "ensure": "node scripts/ensure-electron.mjs",
+    "dev": "node scripts/ensure-electron.mjs && electron-vite dev",
+    "build": "electron-vite build",
+    "preview": "node scripts/ensure-electron.mjs && electron-vite preview",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.web.json --noEmit && npm run typecheck -w stream-deck-plugin",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "icons": "node scripts/generate-icons.mjs",
+    "dist:win": "node scripts/ensure-electron.mjs && npm run build && electron-builder --win --x64 --publish never",
+    "build:streamdeck": "npm run build:plugin",
+    "checksums": "node scripts/checksums.mjs release/SHA256SUMS.txt",
+    "build:plugin": "npm run build -w stream-deck-plugin && npm run validate -w stream-deck-plugin && npm run pack -w stream-deck-plugin"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11",
+    "ws": "^8.23.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@types/ws": "^8.18.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "electron": "^45.4.1",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^6.0.0",
+    "jsdom": "^31.0.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^5.9.0",
+    "vite": "^8.3.8",
+    "vitest": "^5.1.1",
+    "zod": "^4.6.7"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/OWNER/ytm-desktop.git"
+  },
+  "overrides": {
+    "zod": "$zod"
+  }
+}

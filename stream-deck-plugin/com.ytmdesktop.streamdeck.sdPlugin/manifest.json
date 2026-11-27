@@ -1,0 +1,306 @@
+{
+	"$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
+	"Name": "YTM Desktop",
+	"Version": "0.3.0.0",
+	"Author": "YTM Desktop contributors",
+	"UUID": "com.ytmdesktop.streamdeck",
+	"Description": "Control YTM Desktop (YouTube Music) from your Stream Deck: one-click pairing, play/pause with album art and title, skip, like, shuffle, repeat, volume dial, playlists, equalizer presets and a sleep timer.",
+	"Icon": "imgs/plugin/icon",
+	"Category": "YTM Desktop",
+	"CategoryIcon": "imgs/plugin/category-icon",
+	"CodePath": "bin/plugin.js",
+	"SDKVersion": 2,
+	"Software": {
+		"MinimumVersion": "7.1"
+	},
+	"OS": [
+		{
+			"Platform": "windows",
+			"MinimumVersion": "10"
+		}
+	],
+	"Nodejs": {
+		"Version": "24"
+	},
+	"Actions": [
+		{
+			"Name": "Play / Pause",
+			"UUID": "com.ytmdesktop.streamdeck.play-pause",
+			"Icon": "imgs/actions/play-pause-icon",
+			"Tooltip": "Toggle playback. The key shows the album art with the title and artist, and a badge while paused.",
+			"Controllers": [
+				"Keypad"
+			],
+			"PropertyInspectorPath": "ui/play-pause.html",
+			"States": [
+				{
+					"Image": "imgs/actions/key-play",
+					"ShowTitle": false
+				},
+				{
+					"Image": "imgs/actions/key-pause",
+					"ShowTitle": false
+				}
+			]
+		},
+		{
+			"Name": "Next Track",
+			"UUID": "com.ytmdesktop.streamdeck.next",
+			"Icon": "imgs/actions/next-icon",
+			"Tooltip": "Skip to the next track.",
+			"Controllers": [
+				"Keypad"
+			],
+			"PropertyInspectorPath": "ui/connection.html",
+			"States": [
+				{
+					"Image": "imgs/actions/key-next",
+					"ShowTitle": false
+				}
+			]
+		},
+		{
+			"Name": "Previous Track",
+			"UUID": "com.ytmdesktop.streamdeck.previous",
+			"Icon": "imgs/actions/previous-icon",
+			"Tooltip": "Go to the previous track (or restart the current one).",
+			"Controllers": [
+				"Keypad"
+			],
+			"PropertyInspectorPath": "ui/connection.html",
+			"States": [
+				{
+					"Image": "imgs/actions/key-previous",
+					"ShowTitle": false
+				}
+			]
+		},
+		{
+			"Name": "Like Song",
+			"UUID": "com.ytmdesktop.streamdeck.like",
+			"Icon": "imgs/actions/like-icon",
+			"Tooltip": "Like / unlike the current song. The thumb lights up when liked.",
+			"Controllers": [
+				"Keypad"
+			],
+			"PropertyInspectorPath": "ui/connection.html",
+			"States": [
+				{
+					"Image": "imgs/actions/key-like-off",
+					"ShowTitle": false
+				},
+				{
+					"Image": "imgs/actions/key-like-on",
+					"ShowTitle": false
+				}
+			]
+		},
+		{
+			"Name": "Dislike Song",
+			"UUID": "com.ytmdesktop.streamdeck.dislike",
+			"Icon": "imgs/actions/dislike-icon",
+			"Tooltip": "Dislike / undo dislike for the current song. Lights up when disliked.",
+			"Controllers": [
+				"Keypad"
+			],
+			"PropertyInspectorPath": "ui/connection.html",
+			"States": [
+				{
+					"Image": "imgs/actions/key-dislike",
+					"ShowTitle": false
+				}
+			]
+		},
+		{
+			"Name": "Shuffle",
+			"UUID": "com.ytmdesktop.streamdeck.shuffle",
+			"Icon": "imgs/actions/shuffle-icon",
+			"Tooltip": "Turn shuffle on or off. Lights up while shuffle is on.",
+			"Controllers": [
+				"Keypad"
+			],
+			"PropertyInspectorPath": "ui/connection.html",
+			"States": [
+				{
+					"Image": "imgs/actions/key-shuffle",
+					"ShowTitle": false
+				}
+			]
+		},
+		{
+			"Name": "Repeat",
+			"UUID": "com.ytmdesktop.streamdeck.repeat",
+			"Icon": "imgs/actions/repeat-icon",
+			"Tooltip": "Cycle repeat: off, all, one. The key shows the current mode.",
+			"Controllers": [
+				"Keypad"
+			],
+			"PropertyInspectorPath": "ui/connection.html",
+			"States": [
+				{
+					"Image": "imgs/actions/key-repeat",
+					"ShowTitle": false
+				}
+			]
+		},
+		{
+			"Name": "Volume Up",
+			"UUID": "com.ytmdesktop.streamdeck.volume-up",
+			"Icon": "imgs/actions/volume-up-icon",
+			"Tooltip": "Raise the volume. Hold the key to keep raising.",
+			"Controllers": [
+				"Keypad"
+			],
+			"PropertyInspectorPath": "ui/volume.html",
+			"States": [
+				{
+					"Image": "imgs/actions/key-volume-up",
+					"TitleAlignment": "bottom",
+					"FontSize": 12
+				}
+			]
+		},
+		{
+			"Name": "Volume Down",
+			"UUID": "com.ytmdesktop.streamdeck.volume-down",
+			"Icon": "imgs/actions/volume-down-icon",
+			"Tooltip": "Lower the volume. Hold the key to keep lowering.",
+			"Controllers": [
+				"Keypad"
+			],
+			"PropertyInspectorPath": "ui/volume.html",
+			"States": [
+				{
+					"Image": "imgs/actions/key-volume-down",
+					"TitleAlignment": "bottom",
+					"FontSize": 12
+				}
+			]
+		},
+		{
+			"Name": "Mute / Unmute",
+			"UUID": "com.ytmdesktop.streamdeck.mute",
+			"Icon": "imgs/actions/mute-icon",
+			"Tooltip": "Toggle mute. Shows a red speaker while muted.",
+			"Controllers": [
+				"Keypad"
+			],
+			"PropertyInspectorPath": "ui/connection.html",
+			"States": [
+				{
+					"Image": "imgs/actions/key-unmuted",
+					"ShowTitle": false
+				},
+				{
+					"Image": "imgs/actions/key-muted",
+					"ShowTitle": false
+				}
+			]
+		},
+		{
+			"Name": "Dial: Volume / Scrub",
+			"UUID": "com.ytmdesktop.streamdeck.volume-dial",
+			"Icon": "imgs/actions/volume-dial-icon",
+			"Tooltip": "Rotate to change the volume (or scrub the track), press to mute or play / pause. The touch strip shows the cover, title, artist and a bar.",
+			"Controllers": [
+				"Encoder"
+			],
+			"PropertyInspectorPath": "ui/dial.html",
+			"States": [
+				{
+					"Image": "imgs/actions/key-volume-dial",
+					"ShowTitle": false
+				}
+			],
+			"Encoder": {
+				"layout": "layouts/volume-dial.json",
+				"Icon": "imgs/actions/volume-dial-icon",
+				"TriggerDescription": {
+					"Rotate": "Volume / scrub",
+					"Push": "Mute or play / pause",
+					"Touch": "Play / pause"
+				}
+			}
+		},
+		{
+			"Name": "Play Playlist",
+			"UUID": "com.ytmdesktop.streamdeck.playlist",
+			"Icon": "imgs/actions/playlist-icon",
+			"Tooltip": "Start one of your YouTube Music library playlists.",
+			"Controllers": [
+				"Keypad"
+			],
+			"PropertyInspectorPath": "ui/playlist.html",
+			"States": [
+				{
+					"Image": "imgs/actions/key-playlist",
+					"ShowTitle": false
+				}
+			]
+		},
+		{
+			"Name": "Equalizer Preset",
+			"UUID": "com.ytmdesktop.streamdeck.eq-preset",
+			"Icon": "imgs/actions/eq-preset-icon",
+			"Tooltip": "Switch to an equalizer preset; press the lit key again to turn the equalizer off.",
+			"Controllers": [
+				"Keypad"
+			],
+			"PropertyInspectorPath": "ui/eq.html",
+			"States": [
+				{
+					"Image": "imgs/actions/key-eq-preset",
+					"ShowTitle": false
+				}
+			]
+		},
+		{
+			"Name": "Sleep Timer",
+			"UUID": "com.ytmdesktop.streamdeck.sleep-timer",
+			"Icon": "imgs/actions/sleep-timer-icon",
+			"Tooltip": "Start the sleep timer, shows the countdown, press again to cancel.",
+			"Controllers": [
+				"Keypad"
+			],
+			"PropertyInspectorPath": "ui/sleep.html",
+			"States": [
+				{
+					"Image": "imgs/actions/key-sleep-timer",
+					"ShowTitle": false
+				}
+			]
+		},
+		{
+			"Name": "Mini Player",
+			"UUID": "com.ytmdesktop.streamdeck.mini-player",
+			"Icon": "imgs/actions/mini-player-icon",
+			"Tooltip": "Show or hide the mini player window.",
+			"Controllers": [
+				"Keypad"
+			],
+			"PropertyInspectorPath": "ui/connection.html",
+			"States": [
+				{
+					"Image": "imgs/actions/key-mini-player",
+					"ShowTitle": false
+				}
+			]
+		},
+		{
+			"Name": "Lyrics",
+			"UUID": "com.ytmdesktop.streamdeck.lyrics",
+			"Icon": "imgs/actions/lyrics-icon",
+			"Tooltip": "Open or close the live lyrics view in YTM Desktop.",
+			"Controllers": [
+				"Keypad"
+			],
+			"PropertyInspectorPath": "ui/connection.html",
+			"States": [
+				{
+					"Image": "imgs/actions/key-lyrics",
+					"ShowTitle": false
+				}
+			]
+		}
+	]
+}

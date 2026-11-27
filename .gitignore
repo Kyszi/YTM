@@ -1,0 +1,49 @@
+# deps & build output
+node_modules/
+out/
+dist/
+release/
+release-*/
+
+# Stream Deck plugin build output
+stream-deck-plugin/dist/
+stream-deck-plugin/*.sdPlugin/bin/
+stream-deck-plugin/*.sdPlugin/logs/
+*.streamDeckPlugin
+
+# Cloudflare / local tooling
+.wrangler/
+.dev.vars
+.npmrc
+.netrc
+
+# secrets, keys, certificates
+*.pem
+*.key
+*.p12
+*.pfx
+*.keystore
+*.jks
+credentials*.json
+secrets*.json
+
+# local database / cookie / session files
+*.sqlite
+*.sqlite3
+*.db
+*.db-journal
+cookies*.txt
+cookies*.json
+session*.json
+logs/
+
+# misc
+*.log
+.DS_Store
+Thumbs.db
+.env
+.env.*
+!.env.example
+coverage/
+.vscode/*
+!.vscode/extensions.json

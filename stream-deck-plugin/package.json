@@ -1,0 +1,24 @@
+{
+  "name": "ytm-desktop-streamdeck",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "description": "Elgato Stream Deck plugin for YTM Desktop",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "validate": "streamdeck validate com.ytmdesktop.streamdeck.sdPlugin",
+    "pack": "node scripts/pack.mjs"
+  },
+  "dependencies": {
+    "@elgato/streamdeck": "^3.0.6",
+    "ws": "^8.23.0"
+  },
+  "devDependencies": {
+    "@elgato/cli": "^1.10.5",
+    "@types/node": "^24.0.0",
+    "@types/ws": "^8.18.0",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.9.0"
+  }
+}

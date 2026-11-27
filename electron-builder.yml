@@ -1,0 +1,70 @@
+appId: com.ytmdesktop.app
+productName: YTM Desktop
+copyright: Copyright © YTM Desktop contributors
+directories:
+  output: release
+  buildResources: build
+files:
+  - out/**/*
+  - resources/**/*
+  - package.json
+  # nothing that is not code at runtime: no maps, typings, docs, tests, license duplicates inside dependencies
+  - '!**/*.map'
+  - '!**/*.d.ts'
+  - '!**/*.md'
+  - '!node_modules/**/{test,tests,__tests__,docs,example,examples,.github}/**'
+  - '!node_modules/**/{CHANGELOG*,HISTORY*,README*,.npmignore,.eslintrc*,tsconfig*.json}'
+asar: true
+afterPack: scripts/after-pack.cjs
+# The installer is compressed once at build time (LZMA); this does not change how fast the app starts.
+compression: maximum
+# Chromium ships ~55 translations (about 49 MB). The app's own UI is English and spell-check is off, so only the
+# fallback locale is kept (Chromium falls back to en-US for anything missing).
+electronLanguages:
+  - en-US
+
+# Code signing is automatic when CSC_LINK / CSC_KEY_PASSWORD (or WIN_CSC_LINK / WIN_CSC_KEY_PASSWORD)
+# are set in the environment (see .github/workflows/release.yml). Unsigned builds are fine until then.
+forceCodeSigning: false
+
+# Auto-update feed (electron-updater). CI overrides owner/repo from the GitHub repository;
+# for local builds, replace OWNER below with your GitHub user or organization.
+publish:
+  provider: github
+  owner: OWNER
+  repo: ytm-desktop
+  releaseType: release
+
+win:
+  icon: build/icon.ico
+  target:
+    - target: nsis
+      arch: [x64]
+    - target: portable
+      arch: [x64]
+
+nsis:
+  artifactName: YTM-Desktop-Setup-${version}.${ext}
+  # Per-user install: no administrator rights needed, installs to %LOCALAPPDATA%/Programs.
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: YTM Desktop
+  deleteAppDataOnUninstall: false
+  runAfterFinish: true
+  uninstallDisplayName: YTM Desktop
+
+portable:
+  artifactName: YTM-Desktop-Portable-${version}.${ext}
+
+# Harden the packaged Electron binary. EnableCookieEncryption makes Chromium
+# encrypt the persisted Google session cookies with the OS keystore (DPAPI).
+electronFuses:
+  runAsNode: false
+  enableCookieEncryption: true
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true

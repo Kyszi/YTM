@@ -1,0 +1,19 @@
+<!doctype html>
+<html>
+	<head>
+		<meta charset="utf-8" />
+		<title>YTM Desktop play / pause</title>
+		<script src="vendor/sdpi-components.js"></script>
+	</head>
+	<body>
+		<sdpi-item label="Title on key">
+			<sdpi-select setting="text" default="wrap">
+				<option value="wrap">Wrap (2 lines)</option>
+				<option value="scroll">Scroll long titles</option>
+				<option value="off">Album art only</option>
+			</sdpi-select>
+		</sdpi-item>
+		<div id="pairing-root"></div>
+		<script src="inspector.js"></script>
+	</body>
+</html>

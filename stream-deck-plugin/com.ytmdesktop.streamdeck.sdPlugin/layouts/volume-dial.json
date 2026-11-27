@@ -1,0 +1,11 @@
+{
+	"$schema": "https://schemas.elgato.com/streamdeck/plugins/layout.json",
+	"id": "com.ytmdesktop.streamdeck.dial-layout",
+	"items": [
+		{ "key": "art", "type": "pixmap", "rect": [6, 6, 88, 88] },
+		{ "key": "title", "type": "text", "rect": [102, 8, 94, 24], "font": { "size": 17, "weight": 700 }, "alignment": "left", "color": "#ffffff" },
+		{ "key": "subtitle", "type": "text", "rect": [102, 32, 94, 20], "font": { "size": 14 }, "alignment": "left", "color": "#b4b4c4" },
+		{ "key": "bar", "type": "bar", "rect": [102, 62, 94, 10], "value": 0, "range": { "min": 0, "max": 100 }, "bar_bg_c": "#34344a", "bar_fill_c": "#ff3d5a", "bar_border_c": "#34344a" },
+		{ "key": "caption", "type": "text", "rect": [102, 76, 94, 20], "font": { "size": 15, "weight": 600 }, "alignment": "left", "color": "#ffffff" }
+	]
+}

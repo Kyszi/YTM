@@ -1,0 +1,66 @@
+name: Release
+
+# Push a version tag (e.g. v0.1.0) to build and publish the Windows installer, the
+# portable exe, the Stream Deck plugin, update metadata and SHA256SUMS.txt to a GitHub Release.
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Tag must match package.json version
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}".TrimStart('v')
+          $pkg = (Get-Content package.json | ConvertFrom-Json).version
+          if ($tag -ne $pkg) { Write-Error "Tag v$tag does not match package.json version $pkg"; exit 1 }
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+      # Optional code signing: add CSC_LINK (base64 .pfx or URL) and CSC_KEY_PASSWORD as repository
+      # secrets. While they are empty, electron-builder skips signing and the build stays unsigned.
+      - name: Build Windows installer + portable exe
+        run: npm run dist:win -- -c.publish.owner=${{ github.repository_owner }} -c.publish.repo=${{ github.event.repository.name }}
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+
+      - name: Build Stream Deck plugin
+        run: npm run build:streamdeck
+
+      - name: Generate SHA256SUMS.txt
+        shell: bash
+        run: |
+          node scripts/checksums.mjs release/SHA256SUMS.txt \
+            release/YTM-Desktop-Setup-*.exe \
+            release/YTM-Desktop-Portable-*.exe \
+            stream-deck-plugin/dist/*.streamDeckPlugin
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            release/YTM-Desktop-Setup-*.exe
+            release/YTM-Desktop-Setup-*.exe.blockmap
+            release/YTM-Desktop-Portable-*.exe
+            release/latest.yml
+            release/SHA256SUMS.txt
+            stream-deck-plugin/dist/*.streamDeckPlugin
