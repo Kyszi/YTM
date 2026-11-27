@@ -6,11 +6,9 @@
  * (the page is untrusted, so nothing it returns is used as is).
  *
  * Authentication, exactly as the web client does it:
- *  - cookie session: `Authorization: SAPISIDHASH <time>_<sha1(time SAPISID origin)>` plus X-Origin / X-Goog-AuthUser;
- *  - no cookie session (OAuth sign-in): no header is added here; the app attaches its bearer token to youtubei requests
- *    (it never adds one when a cookie session is present).
+ * with the cookie session: `Authorization: SAPISIDHASH <time>_<sha1(time SAPISID origin)>` plus X-Origin / X-Goog-AuthUser.
  */
-export async function fetchHistory(allowBearer: boolean): Promise<{ status: number; loggedIn: boolean; body: string }> {
+export async function fetchHistory(): Promise<{ status: number; loggedIn: boolean; body: string }> {
   const w = window as any
   const cfg = w.ytcfg
   const read = (key: string): any => {
@@ -20,9 +18,7 @@ export async function fetchHistory(allowBearer: boolean): Promise<{ status: numb
       return undefined
     }
   }
-  // An OAuth (device code) sign-in leaves the page itself "signed out" (LOGGED_IN false) while the app attaches a bearer
-  // token to its API calls, so `allowBearer` (the app has such a session) must also count.
-  const loggedIn = read('LOGGED_IN') === true || allowBearer === true
+  const loggedIn = read('LOGGED_IN') === true
   if (!loggedIn) return { status: 0, loggedIn: false, body: '' }
 
   const apiKey = read('INNERTUBE_API_KEY')

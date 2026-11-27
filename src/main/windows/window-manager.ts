@@ -6,6 +6,7 @@ import { IPC, TITLEBAR_HEIGHT, YTM_PARTITION, YTM_URL } from '../../shared/const
 import { installNavigationGuard, lockdownRenderer } from '../session/navigation-guard'
 import { isSignInCookie } from '../session/auth-handoff'
 import { applyUserAgentToContents } from '../session/user-agent'
+import { openSignInWindow } from '../session/signin-window'
 import { PairConsent } from './pair-consent'
 import { WindowStateFile, resolveWindowBounds } from './window-state'
 import type { DisplayArea, WindowState } from './window-state'
@@ -305,11 +306,11 @@ export class WindowManager {
 
   private wireYtmContents(wc: WebContents): void {
     applyUserAgentToContents(wc)
-    // Google refuses embedded windows: any sign-in navigation opens our sign-in panel instead.
+    // Any Google sign-in navigation of the music view (its "Sign in" button, a redirect) opens the real sign-in window.
     installNavigationGuard(wc, {
       onGoogleAuth: (url) => {
-        console.info(`[auth] blocked in-app navigation to ${new URL(url).hostname}; opening the sign-in panel`)
-        this.openSettings('general-signin')
+        console.info(`[auth] sign-in requested from the music view (${new URL(url).hostname}); opening the sign-in window`)
+        this.openSignIn()
       }
     })
 
@@ -380,6 +381,22 @@ export class WindowManager {
 
   reloadYtm(): void {
     void this.loadYtm(YTM_URL)
+  }
+
+  /** After sign-out: load the music view again from the network, now without a session. */
+  reloadSignedOut(): void {
+    void this.loadYtm(YTM_URL, true)
+  }
+
+  /** Google sign-in in its own window on the music view's session; reloads the music view when it succeeds. */
+  openSignIn(): void {
+    const ses = this.ytmContents()?.session
+    if (!ses) return
+    openSignInWindow({
+      session: ses,
+      parent: this.mainWindow,
+      onSignedIn: () => this.reloadAfterAuth('sign-in window')
+    })
   }
 
   private authReloadTimer: NodeJS.Timeout | null = null

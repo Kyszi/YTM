@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { PANELS, SETTINGS_TABS, normalizeQuery, pluginsForTab, resolveTabRequest, searchSettings, tabOfPlugin } from '../../shared/settings-schema'
 import type { SettingsTabId } from '../../shared/settings-schema'
-import type { DeviceAuthConfig, DeviceCodeInfo, GeneralSettings, PluginInfo, SettingField, SettingValue, UpdateStatus } from '../../shared/types'
+import type { GeneralSettings, PluginInfo, SettingField, SettingValue, UpdateStatus } from '../../shared/types'
 import { usePlugins } from '../hooks/useYtmd'
 import { AppearanceTab } from './AppearanceTab'
 import { Btn, Section, Switch } from './controls'
@@ -266,144 +266,6 @@ function PluginCard({ plugin, defaultOpen }: { plugin: PluginInfo; defaultOpen?:
   )
 }
 
-function DeviceCodePanel(): React.JSX.Element {
-  const [config, setConfig] = useState<DeviceAuthConfig | null>(null)
-  const [editing, setEditing] = useState(false)
-  const [clientId, setClientId] = useState('')
-  const [secret, setSecret] = useState('')
-  const [code, setCode] = useState<DeviceCodeInfo | null>(null)
-  const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null)
-  const [busy, setBusy] = useState(false)
-
-  useEffect(() => {
-    void window.ytmd.account.device.getConfig().then((c) => {
-      setConfig(c)
-      setClientId(c.clientId)
-      setEditing(!c.clientId || !c.hasSecret)
-    })
-    return () => void window.ytmd.account.device.cancel()
-  }, [])
-
-  const save = (): void => {
-    setBusy(true)
-    void window.ytmd.account.device
-      .setConfig(clientId.trim(), secret.trim())
-      .then((r) => {
-        setConfig(r.config)
-        if (r.ok) {
-          setSecret('')
-          setEditing(false)
-          setStatus({ ok: true, text: 'Saved (encrypted with Windows secure storage).' })
-        } else setStatus({ ok: false, text: r.message ?? 'Could not save.' })
-      })
-      .finally(() => setBusy(false))
-  }
-
-  const begin = (): void => {
-    setStatus(null)
-    setBusy(true)
-    void window.ytmd.account.device.start().then((r) => {
-      setBusy(false)
-      if (!r.ok) return setStatus({ ok: false, text: r.message })
-      setCode(r.info)
-      void window.ytmd.account.device.wait().then((res) => {
-        setCode(null)
-        if (res.cancelled) return
-        setStatus({ ok: res.ok, text: res.message })
-        void window.ytmd.account.device.getConfig().then(setConfig)
-      })
-    })
-  }
-
-  if (!config) return <div />
-
-  return (
-    <div className="space-y-3">
-      <h4 className="text-[13px] font-semibold">Sign in with a code (recommended)</h4>
-      {!config.encryptionAvailable && (
-        <p className="text-red-300">Windows secure storage is unavailable, so a code login cannot be saved on this PC.</p>
-      )}
-
-      {code ? (
-        <div className="space-y-3 rounded-lg border border-line bg-panel-2 p-4 text-center">
-          <p className="text-muted">1. Open the Google device page in your normal browser and enter this code:</p>
-          <div className="select-all text-[34px] font-semibold tracking-[0.25em]" aria-label="Device code">
-            {code.userCode}
-          </div>
-          <div className="flex justify-center gap-2">
-            <Btn onClick={() => void window.ytmd.account.device.openVerification()}>Open google.com/device</Btn>
-            <Btn onClick={() => void window.ytmd.account.device.cancel()}>Cancel</Btn>
-          </div>
-          <p className="text-muted">2. Approve the request. This window updates by itself (code valid for {Math.round(code.expiresIn / 60)} min).</p>
-        </div>
-      ) : editing ? (
-        <div className="space-y-2">
-          <ol className="list-decimal space-y-1 pl-5 text-muted">
-            <li>
-              In <b>console.cloud.google.com</b> create a project, enable <b>YouTube Data API v3</b>, and set up the OAuth consent screen
-              (External, add your own Google account as a test user).
-            </li>
-            <li>
-              Credentials → Create credentials → <b>OAuth client ID</b> → application type <b>TVs and Limited Input devices</b>.
-            </li>
-            <li>Copy the Client ID and Client secret into the boxes below.</li>
-          </ol>
-          <input
-            value={clientId}
-            onChange={(e) => setClientId(e.target.value)}
-            spellCheck={false}
-            aria-label="OAuth Client ID"
-            placeholder="123456789012-abc….apps.googleusercontent.com"
-            className="w-full rounded-md border border-line bg-panel-2 px-2 py-1.5 font-mono text-[12px] outline-none focus:border-accent"
-          />
-          <input
-            type="password"
-            value={secret}
-            onChange={(e) => setSecret(e.target.value)}
-            spellCheck={false}
-            aria-label="OAuth Client secret"
-            placeholder={config.hasSecret ? '(unchanged)' : 'Client secret'}
-            className="w-full rounded-md border border-line bg-panel-2 px-2 py-1.5 font-mono text-[12px] outline-none focus:border-accent"
-          />
-          <div className="flex gap-2">
-            <Btn disabled={busy || !clientId.trim() || (!secret.trim() && !config.hasSecret)} onClick={save}>
-              Save
-            </Btn>
-            {config.clientId && config.hasSecret && <Btn onClick={() => setEditing(false)}>Back</Btn>}
-          </div>
-        </div>
-      ) : (
-        <div className="flex flex-wrap items-center gap-2">
-          <Btn disabled={busy || !config.encryptionAvailable} onClick={begin}>
-            {config.signedIn ? 'Sign in again' : 'Sign in'}
-          </Btn>
-          <Btn onClick={() => setEditing(true)}>Change client…</Btn>
-          {config.signedIn && (
-            <Btn
-              danger
-              onClick={() =>
-                void window.ytmd.account.device.signOut().then((c) => {
-                  setConfig(c)
-                  setStatus({ ok: true, text: 'Code login removed.' })
-                })
-              }
-            >
-              Remove code login
-            </Btn>
-          )}
-          {config.signedIn && <span className="text-emerald-400">Signed in with a code</span>}
-        </div>
-      )}
-      {status && <p className={status.ok ? 'text-emerald-400' : 'text-red-300'}>{status.text}</p>}
-      <p className="text-muted">
-        Experimental: this gives the app a Google OAuth token that is attached to YouTube Music API requests (never to pages, and not
-        when a cookie sign-in exists). The YouTube Music web page itself signs in with cookies, so if it still shows “Sign in”, use the
-        cookie option below.
-      </p>
-    </div>
-  )
-}
-
 function CookiePanel(): React.JSX.Element {
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
@@ -424,7 +286,8 @@ function CookiePanel(): React.JSX.Element {
   }
   return (
     <div className="space-y-2">
-      <h4 className="text-[13px] font-semibold">Or use your browser&apos;s cookies</h4>
+      <h4 className="text-[13px] font-semibold">Import cookies from your browser</h4>
+      <p className="text-muted">Only needed if the sign-in window does not work for you (for example a company-managed Google account).</p>
       <ol className="list-decimal space-y-1 pl-5 text-muted">
         <li>
           Sign in to YouTube Music in your normal browser:{' '}
@@ -462,47 +325,29 @@ function CookiePanel(): React.JSX.Element {
   )
 }
 
-function SignInModal(props: { onClose: () => void }): React.JSX.Element {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') {
-        e.stopPropagation()
-        props.onClose()
-      }
-    }
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
-  }, [props])
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-6"
-      onMouseDown={(e) => e.target === e.currentTarget && props.onClose()}
-    >
-      <div role="dialog" aria-label="Sign in" className="max-h-full w-full max-w-[640px] space-y-5 overflow-y-auto rounded-2xl border border-line bg-bg p-5 shadow-2xl">
-        <div className="flex items-center justify-between">
-          <h3 className="text-[16px] font-semibold">Sign in to Google</h3>
-          <button type="button" aria-label="Close" onClick={props.onClose} className="text-muted hover:text-fg">
-            <CloseIcon />
-          </button>
-        </div>
-        <p className="text-muted">Google does not allow sign-in inside apps like this one, so sign-in happens in your normal browser.</p>
-        <DeviceCodePanel />
-        <hr className="border-line" />
-        <CookiePanel />
-      </div>
-    </div>
-  )
-}
-
 function SignInSection(props: { request: number }): React.JSX.Element {
-  const [open, setOpen] = useState(false)
+  const [advanced, setAdvanced] = useState(false)
   useEffect(() => {
-    if (props.request > 0) setOpen(true)
+    if (props.request > 0) setAdvanced(true)
   }, [props.request])
+  const signIn = (): void => {
+    void window.ytmd.account.signIn()
+    window.ytmd.window.closeSettings()
+  }
   return (
-    <Section title="Sign in" description="Sign in to Google with a code, or with your normal browser's cookies.">
-      <Btn onClick={() => setOpen(true)}>Sign in…</Btn>
-      {open && <SignInModal onClose={() => setOpen(false)} />}
+    <Section
+      title="Sign in"
+      description="Opens the real Google sign-in page in its own window. When you are done it closes itself and YouTube Music reloads signed in."
+    >
+      <div className="space-y-3">
+        <Btn onClick={signIn}>Sign in with Google</Btn>
+        <details open={advanced} onToggle={(e) => setAdvanced(e.currentTarget.open)}>
+          <summary className="cursor-pointer text-muted hover:text-fg">Advanced: import cookies instead</summary>
+          <div className="pt-3">
+            <CookiePanel />
+          </div>
+        </details>
+      </div>
     </Section>
   )
 }

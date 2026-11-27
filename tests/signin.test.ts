@@ -1,18 +1,10 @@
-import { existsSync, mkdtempSync, readFileSync, readdirSync, statSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { isGoogleAuthUrl } from '../src/main/session/navigation-guard'
-import {
-  DEVICE_VERIFICATION_URL,
-  DeviceAuth,
-  classifyTokenResponse,
-  isClientId,
-  isClientSecret,
-  parseDeviceCodeResponse
-} from '../src/main/session/device-auth'
+import { SIGN_IN_URL, hasSignInCookie, isSignInLandingUrl, isSignInWindowUrl } from '../src/main/session/auth-handoff'
 import { MAX_COOKIE_IMPORT_BYTES, hasGoogleSession, parseCookieImport } from '../src/main/session/cookie-import'
-import { buildChromeUserAgent, buildClientHintHeaders, buildUserAgentMetadata, sanitizeRequestHeaders, shouldAttachBearer, withBearer } from '../src/main/session/user-agent'
+import { buildChromeUserAgent, buildClientHintHeaders, buildUserAgentMetadata, sanitizeRequestHeaders } from '../src/main/session/user-agent'
 
 const V = '146.0.7680.153'
 const root = join(__dirname, '..')
@@ -62,8 +54,8 @@ describe('embedded-view fingerprint (YouTube Music view)', () => {
   })
 })
 
-describe('sign-in never happens inside Electron', () => {
-  it('only real sign-in hosts are diverted', () => {
+describe('Google web sign-in window', () => {
+  it('only real sign-in hosts are diverted from the music view', () => {
     expect(isGoogleAuthUrl('https://accounts.google.com/v3/signin/identifier')).toBe(true)
     expect(isGoogleAuthUrl('https://accounts.youtube.com/accounts/SetSID')).toBe(true)
     expect(isGoogleAuthUrl('https://support.google.com/youtube')).toBe(false)
@@ -72,10 +64,47 @@ describe('sign-in never happens inside Electron', () => {
     expect(isGoogleAuthUrl('https://accounts.google.com.evil.example/')).toBe(false)
   })
 
-  it('no embedded login window exists and sign-in navigations open the sign-in panel', () => {
-    expect(existsSync(join(root, 'src/main/session/login-window.ts'))).toBe(false)
-    expect(src('src/main/session/navigation-guard.ts')).not.toMatch(/new BrowserWindow|preload\w*\s*:/)
-    expect(src('src/main/windows/window-manager.ts')).toMatch(/onGoogleAuth:\s*\(url\)\s*=>\s*\{[\s\S]*?this\.openSettings\('general-signin'\)/)
+  it('starts at the Google ServiceLogin page and continues to music.youtube.com', () => {
+    expect(SIGN_IN_URL).toBe('https://accounts.google.com/ServiceLogin?continue=https://music.youtube.com/')
+    expect(isSignInWindowUrl(SIGN_IN_URL)).toBe(true)
+  })
+
+  it('finishes only when the window lands back on https://music.youtube.com', () => {
+    expect(isSignInLandingUrl('https://music.youtube.com/')).toBe(true)
+    expect(isSignInLandingUrl('https://music.youtube.com/?cbrd=1')).toBe(true)
+    expect(isSignInLandingUrl('https://accounts.google.com/ServiceLogin?continue=https://music.youtube.com/')).toBe(false)
+    expect(isSignInLandingUrl('http://music.youtube.com/')).toBe(false)
+    expect(isSignInLandingUrl('https://music.youtube.com.evil.example/')).toBe(false)
+    expect(isSignInLandingUrl('not a url')).toBe(false)
+  })
+
+  it('the sign-in window stays on Google / YouTube hosts over https', () => {
+    for (const ok of ['https://accounts.google.com/v3/signin', 'https://myaccount.google.com/', 'https://accounts.youtube.com/x', 'https://www.gstatic.com/a.js']) expect(isSignInWindowUrl(ok)).toBe(true)
+    for (const bad of ['http://accounts.google.com/', 'https://accounts.google.com.evil.example/', 'https://evil.example/?u=accounts.google.com', 'https://user:pw@accounts.google.com/', 'javascript:alert(1)', 'file:///c:/x']) expect(isSignInWindowUrl(bad)).toBe(false)
+  })
+
+  it('recognises a signed-in session by its cookies', () => {
+    expect(hasSignInCookie([{ name: 'SID', domain: '.google.com' }])).toBe(true)
+    expect(hasSignInCookie([{ name: 'SAPISID', domain: '.youtube.com' }])).toBe(true)
+    expect(hasSignInCookie([{ name: 'PREF', domain: '.youtube.com' }])).toBe(false)
+    expect(hasSignInCookie([{ name: 'SID', domain: '.evil.example' }])).toBe(false)
+    expect(hasSignInCookie([])).toBe(false)
+  })
+
+  it('wiring: same persist:ytm session, clean UA, auto-close + flush + reload; the OAuth device flow is gone', () => {
+    const win = src('src/main/session/signin-window.ts')
+    expect(win).toMatch(/session, \/\/ exactly the persist:ytm session/)
+    expect(win).toContain('buildChromeUserAgent()')
+    expect(win).toContain('did-navigate')
+    expect(win).toContain('did-redirect-navigation')
+    expect(win).toContain('cookies.flushStore()')
+    expect(win).toContain('win.close()')
+    const wm = src('src/main/windows/window-manager.ts')
+    expect(wm).toMatch(/onGoogleAuth:\s*\(url\)\s*=>\s*\{[\s\S]*?this\.openSignIn\(\)/)
+    expect(wm).toMatch(/ytmContents\(\)\?\.session/)
+    expect(wm).toMatch(/onSignedIn: \(\) => this\.reloadAfterAuth\('sign-in window'\)/)
+    expect(existsSync(join(root, 'src/main/session/device-auth.ts'))).toBe(false)
+    expect(src('src/main/session/navigation-guard.ts')).not.toMatch(/new BrowserWindow/)
   })
 })
 
@@ -95,171 +124,6 @@ describe('no remote-debugging browser launcher', () => {
       .map((p) => p.replace(root, ''))
     expect(offenders).toEqual([])
     expect(existsSync(join(root, 'src/main/session/browser-signin.ts'))).toBe(false)
-  })
-})
-
-describe('device code login (pure parts)', () => {
-  it('validates client id / secret shapes', () => {
-    expect(isClientId('123456789012-abcdefghijklmnop.apps.googleusercontent.com')).toBe(true)
-    for (const bad of ['', 'abc', '123-abc.evil.com', '123456789012-abcdef.apps.googleusercontent.com.evil.com', 5, null]) expect(isClientId(bad)).toBe(false)
-    expect(isClientSecret('GOCSPX-abcdefghij_klmnop')).toBe(true)
-    for (const bad of ['short', 'has space in it!!', 'x'.repeat(200), 7]) expect(isClientSecret(bad)).toBe(false)
-  })
-
-  it('parses and clamps the device-code response, rejecting hostile ones', () => {
-    const ok = parseDeviceCodeResponse({ device_code: 'd'.repeat(40), user_code: 'ABCD-EFGH', interval: 1, expires_in: 99999, verification_url: 'https://evil.example' })
-    expect(ok).toMatchObject({ userCode: 'ABCD-EFGH', intervalS: 3, expiresIn: 1800 })
-    for (const bad of [null, 'x', {}, { device_code: 'short', user_code: 'ABCD' }, { device_code: 'd'.repeat(40), user_code: '<script>' }]) {
-      expect(parseDeviceCodeResponse(bad)).toBeNull()
-    }
-  })
-
-  it('classifies token endpoint responses', () => {
-    expect(classifyTokenResponse({ access_token: 'at', expires_in: 3599, refresh_token: 'rt' })).toEqual({ kind: 'token', accessToken: 'at', expiresIn: 3599, refreshToken: 'rt' })
-    expect(classifyTokenResponse({ error: 'authorization_pending' }).kind).toBe('pending')
-    expect(classifyTokenResponse({ error: 'slow_down' }).kind).toBe('slow_down')
-    expect(classifyTokenResponse({ error: 'access_denied' }).kind).toBe('denied')
-    expect(classifyTokenResponse({ error: 'expired_token' }).kind).toBe('expired')
-    expect(classifyTokenResponse({ error: 'invalid_client' })).toMatchObject({ kind: 'error' })
-    expect(classifyTokenResponse(null).kind).toBe('error')
-  })
-
-  it('the verification page is fixed and the Bearer token only goes to the YouTube Music API', () => {
-    expect(DEVICE_VERIFICATION_URL).toBe('https://www.google.com/device')
-    expect(shouldAttachBearer('https://music.youtube.com/youtubei/v1/browse?key=x', { Accept: '*/*' })).toBe(true)
-    expect(shouldAttachBearer('https://music.youtube.com/', {})).toBe(false)
-    expect(shouldAttachBearer('https://music.youtube.com/static/app.js', {})).toBe(false)
-    expect(shouldAttachBearer('https://www.youtube.com/youtubei/v1/browse', {})).toBe(false)
-    expect(shouldAttachBearer('http://music.youtube.com/youtubei/v1/browse', {})).toBe(false)
-    expect(shouldAttachBearer('https://music.youtube.com.evil.example/youtubei/v1/x', {})).toBe(false)
-    // a cookie session always wins
-    expect(shouldAttachBearer('https://music.youtube.com/youtubei/v1/browse', { Cookie: 'a=b; SAPISID=zzz; c=d' })).toBe(false)
-    expect(shouldAttachBearer('https://music.youtube.com/youtubei/v1/browse', { cookie: '__Secure-3PSAPISID=z' })).toBe(false)
-    const h = withBearer({ authorization: 'SAPISIDHASH old', Accept: '*/*' }, 'tok')
-    expect(h['Authorization']).toBe('Bearer tok')
-    expect(Object.keys(h).filter((k) => k.toLowerCase() === 'authorization')).toHaveLength(1)
-  })
-})
-
-describe('device code login (flow with a fake Google + fake secure storage)', () => {
-  const CLIENT = '123456789012-abcdefghijklmnop.apps.googleusercontent.com'
-  const SECRET = 'GOCSPX-abcdefghij_klmnop'
-  // reversible "encryption" so the test can prove the file is not plain text
-  const box = {
-    isAvailable: () => Promise.resolve(true),
-    encrypt: (p: string) => Promise.resolve(Buffer.from(p, 'utf8').reverse()),
-    decrypt: (b: Buffer) => Promise.resolve(Buffer.from(b).reverse().toString('utf8'))
-  }
-  /** Builds a DeviceAuth and loads its stored login (init is async because safeStorage is). */
-  const make = async (file: string, b: typeof box, fetcher: unknown): Promise<DeviceAuth> => {
-    const a = new DeviceAuth(file, b, fetcher as never)
-    await a.init()
-    return a
-  }
-  const dir = (): string => mkdtempSync(join(tmpdir(), 'ytmd-da-'))
-  const res = (status: number, body: unknown) => Promise.resolve({ status, json: () => Promise.resolve(body) })
-
-  function fakeGoogle(opts: { approveAfter?: number } = {}) {
-    const calls: { url: string; body: URLSearchParams }[] = []
-    let polls = 0
-    const fetcher = (url: string, init: { body: string }) => {
-      const body = new URLSearchParams(init.body)
-      calls.push({ url, body })
-      if (url.endsWith('/device/code')) return res(200, { device_code: 'D'.repeat(40), user_code: 'ABCD-EFGH', interval: 5, expires_in: 900 })
-      if (url.endsWith('/revoke')) return res(200, {})
-      if (body.get('grant_type') === 'refresh_token') return res(200, { access_token: 'access-2', expires_in: 3600 })
-      polls++
-      if (polls <= (opts.approveAfter ?? 1)) return res(428, { error: 'authorization_pending' })
-      return res(200, { access_token: 'access-1', expires_in: 3600, refresh_token: 'refresh-1' })
-    }
-    return { fetcher, calls }
-  }
-
-  it('shows a code, polls until approved, stores the refresh token encrypted and refreshes access tokens', async () => {
-    const { vi } = await import('vitest')
-    vi.useFakeTimers()
-    try {
-      const file = join(dir(), 'device-auth.bin')
-      const g = fakeGoogle()
-      const auth = await make(file, box, g.fetcher)
-      expect((await auth.setConfig('nope', SECRET)).ok).toBe(false)
-      expect((await auth.setConfig(CLIENT, 'x')).ok).toBe(false)
-      expect(await auth.setConfig(CLIENT, SECRET)).toEqual({ ok: true })
-      expect(auth.getConfig()).toMatchObject({ clientId: CLIENT, hasSecret: true, signedIn: false })
-
-      const started = await auth.start()
-      expect(started.ok && started.info).toMatchObject({ userCode: 'ABCD-EFGH', verificationUrl: 'https://www.google.com/device' })
-      expect(g.calls[0].body.get('scope')).toBe('https://www.googleapis.com/auth/youtube')
-
-      const waiting = auth.wait()
-      await vi.advanceTimersByTimeAsync(5000) // pending
-      await vi.advanceTimersByTimeAsync(5000) // approved
-      expect(await waiting).toMatchObject({ ok: true })
-      expect(auth.getConfig().signedIn).toBe(true)
-
-      // on disk: encrypted, no plain secrets
-      const raw = readFileSync(file)
-      expect(raw.toString('utf8')).not.toMatch(/refresh-1|GOCSPX|apps\.googleusercontent/)
-      expect(await box.decrypt(raw)).toContain('refresh-1')
-
-      // access token served from memory, then auto-refreshed once it is about to expire
-      expect(await auth.getAccessToken()).toBe('access-1')
-      vi.setSystemTime(Date.now() + 3600 * 1000)
-      expect(await auth.getAccessToken()).toBe('access-2')
-      expect(g.calls.filter((c) => c.body.get('grant_type') === 'refresh_token')).toHaveLength(1)
-
-      // a new instance (app restart) is still signed in
-      const again = await make(file, box, g.fetcher)
-      expect(again.getConfig().signedIn).toBe(true)
-      expect(await again.getAccessToken()).toBe('access-2')
-
-      // sign out revokes and forgets
-      await again.signOut()
-      expect(again.getConfig().signedIn).toBe(false)
-      expect(await again.getAccessToken()).toBeNull()
-      expect(g.calls.some((c) => c.url.endsWith('/revoke') && c.body.get('token') === 'refresh-1')).toBe(true)
-      expect((await make(file, box, g.fetcher)).getConfig().signedIn).toBe(false)
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-
-  it('reports denial and cancellation, and refuses to store anything without secure storage', async () => {
-    const { vi } = await import('vitest')
-    vi.useFakeTimers()
-    try {
-      const denied = await make(join(dir(), 'a.bin'), box, (url: string) =>
-        url.endsWith('/device/code') ? res(200, { device_code: 'D'.repeat(40), user_code: 'ABCD-EFGH' }) : res(403, { error: 'access_denied' }))
-      await denied.setConfig(CLIENT, SECRET)
-      await denied.start()
-      const w = denied.wait()
-      await vi.advanceTimersByTimeAsync(5000)
-      expect(await w).toMatchObject({ ok: false, message: expect.stringContaining('denied') })
-
-      const g = fakeGoogle({ approveAfter: 99 })
-      const c = await make(join(dir(), 'b.bin'), box, g.fetcher)
-      await c.setConfig(CLIENT, SECRET)
-      await c.start()
-      const cw = c.wait()
-      c.cancel()
-      await vi.advanceTimersByTimeAsync(5000)
-      expect(await cw).toMatchObject({ ok: false, cancelled: true })
-
-      const noBox = { ...box, isAvailable: () => Promise.resolve(false) }
-      const plain = await make(join(dir(), 'c.bin'), noBox, g.fetcher)
-      expect((await plain.setConfig(CLIENT, SECRET)).ok).toBe(false)
-      expect(plain.getConfig().encryptionAvailable).toBe(false)
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-
-  it('surfaces Google errors for a bad client id', async () => {
-    const auth = await make(join(dir(), 'd.bin'), box, () => res(401, { error: 'invalid_client' }))
-    await auth.setConfig(CLIENT, SECRET)
-    const r = await auth.start()
-    expect(r.ok).toBe(false)
-    expect(!r.ok && r.message).toMatch(/Client ID/)
   })
 })
 

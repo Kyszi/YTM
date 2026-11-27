@@ -66,8 +66,8 @@ synced lyric line, a click-to-seek bar, and like / skip buttons.
 - **Audio visualizer**, **SponsorBlock**, **Discord Rich Presence**, **Last.fm / ListenBrainz scrobbling**, **track change
   notifications**, **system tray**, **resume last song**, **"Are you still listening?" dismissal**.
 - **Other Devices**: shows what you last played on your phone and lets you continue it on the PC.
-- **Google sign-in that works**: an OAuth device-code login or a cookie import from your normal browser (Google refuses sign-in
-  inside embedded windows, so the app never asks you to type a password into one).
+- **Google sign-in that works**: *Sign in* opens the real Google sign-in page in its own window, shared with the player, so
+  YouTube Music is logged in the moment it closes (cookie import from your normal browser stays as an advanced fallback).
 - **Backup and share**: export or import theme, EQ and plugin preferences as JSON (secrets are never included).
 
 Every plugin has its own toggle and settings; see the [plugin table](#plugins) for defaults.
@@ -116,7 +116,7 @@ These numbers were measured on an earlier build; the 1.0 timer changes above onl
    **`YTM-Desktop-Setup-<version>.exe`** (installer) or **`YTM-Desktop-Portable-<version>.exe`** (no install).
 2. Run it. The installer works **per user**, so **no administrator rights are needed**; you get Desktop and Start Menu shortcuts
    and a normal uninstaller.
-3. Open the app and sign in with **your own Google account** (*Sign in* offers the code login and the cookie import). Your login
+3. Open the app and sign in with **your own Google account** (*Sign in* opens Google's sign-in page and closes itself when you are done). Your login
    stays in your Windows profile (`%APPDATA%\YTM Desktop`); nothing is shared or sent anywhere else.
 4. Windows SmartScreen may say "unknown publisher" (builds are unsigned until a certificate is added): *More info, then Run
    anyway*. You can verify a download against `SHA256SUMS.txt` on the release page:
@@ -286,9 +286,9 @@ adds palette entries.
 
 ## Troubleshooting
 
-- **Sign-in:** Google refuses sign-in inside Electron windows, so use *Sign in* (or Settings, General) and pick the **code login**
-  (your own "TVs and Limited Input devices" OAuth client, approved at google.com/device) or **cookies from your normal browser**
-  (copy a request as cURL from DevTools on music.youtube.com and import it).
+- **Sign-in:** use *Sign in* on the YouTube Music page or in Settings, Account. If Google still refuses the window (for example
+  a company-managed account), open Settings, Account, *Advanced: import cookies instead* and paste a request copied as cURL from
+  DevTools on music.youtube.com. *Sign out / switch account* clears the login and reloads YouTube Music.
 - **Port 26538 in use:** change it in Settings, Devices & Integrations, Stream Deck, then pair the plugin again.
 - **Media keys do nothing or fire twice:** Settings, Keyboard Shortcuts, Tray, Window & Startup, Media keys: switch between Native
   (SMTC) and Global shortcuts, then restart.

@@ -189,7 +189,7 @@ describe('fetchHistory (runs in the YouTube Music page)', () => {
       }
     })
   }
-  const call = (allowBearer = false) => new Function(`return (${fetchHistory.toString()})(${allowBearer})`)() as Promise<{ status: number; loggedIn: boolean; body: string }>
+  const call = () => new Function(`return (${fetchHistory.toString()})()`)() as Promise<{ status: number; loggedIn: boolean; body: string }>
 
   beforeEach(() => {
     requests = []
@@ -203,14 +203,6 @@ describe('fetchHistory (runs in the YouTube Music page)', () => {
     setup({ loggedIn: false })
     expect(await call()).toEqual({ status: 0, loggedIn: false, body: '' })
     expect(requests).toHaveLength(0)
-  })
-
-  it('an OAuth-only session (page signed out, app holds a bearer token) still makes the request, with no cookie signature', async () => {
-    setup({ loggedIn: false })
-    const res = await call(true)
-    expect(res).toMatchObject({ status: 200, loggedIn: true })
-    expect(requests).toHaveLength(1)
-    expect(requests[0].init.headers['authorization']).toBeUndefined() // the app attaches the bearer to this request itself
   })
 
   it('asks for the history page with the page\'s own config and cookies', async () => {
@@ -236,7 +228,7 @@ describe('fetchHistory (runs in the YouTube Music page)', () => {
     expect(auth).not.toContain('secretsapisid') // the cookie value itself never travels in the header
   })
 
-  it('adds no Authorization header without a cookie session (the app then attaches its OAuth bearer itself)', async () => {
+  it('adds no Authorization header without a cookie session ()', async () => {
     setup({ cookie: '' })
     await call()
     expect(requests[0].init.headers['authorization']).toBeUndefined()

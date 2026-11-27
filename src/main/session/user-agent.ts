@@ -83,65 +83,11 @@ const HEADER_FILTER_URLS = [
   '*://*.googlevideo.com/*'
 ]
 
-export type AuthTokenProvider = () => Promise<string | null>
-let authTokenProvider: AuthTokenProvider | null = null
-
-/** Device-code login: supplies the OAuth access token (auto-refreshed) for YouTube Music API calls. */
-export function setAuthTokenProvider(provider: AuthTokenProvider | null): void {
-  authTokenProvider = provider
-}
-
-/**
- * The Bearer token is attached ONLY to https://music.youtube.com/youtubei/* (the API), never to pages,
- * static assets or other hosts, and never when the request already carries a cookie session
- * (SAPISID): a cookie sign-in always wins.
- */
-export function shouldAttachBearer(url: string, headers: Record<string, string | string[]>): boolean {
-  try {
-    const u = new URL(url)
-    if (u.protocol !== 'https:' || u.hostname !== 'music.youtube.com' || !u.pathname.startsWith('/youtubei/')) return false
-  } catch {
-    return false
-  }
-  for (const [k, v] of Object.entries(headers)) {
-    if (k.toLowerCase() === 'cookie' && /(^|[;\s])(__Secure-3P)?SAPISID=/.test(String(v))) return false
-  }
-  return true
-}
-
-export function withBearer(headers: Record<string, string | string[]>, token: string): Record<string, string | string[]> {
-  const out: Record<string, string | string[]> = {}
-  for (const [k, v] of Object.entries(headers)) if (k.toLowerCase() !== 'authorization') out[k] = v
-  out['Authorization'] = `Bearer ${token}`
-  return out
-}
-
 /** Applies the clean UA + client hints to a session (default session and persist:ytm). */
 export function applyUserAgentToSession(ses: Session): void {
   ses.setUserAgent(buildChromeUserAgent(), 'en-US,en')
-  const bearerRequests = new Set<number>() // request ids we attached the token to (for the response log below)
-  let bearerLogged = 0
   ses.webRequest.onBeforeSendHeaders({ urls: HEADER_FILTER_URLS }, (details, callback) => {
-    const headers = sanitizeRequestHeaders(details.requestHeaders)
-    if (!authTokenProvider || !shouldAttachBearer(details.url, headers)) {
-      callback({ requestHeaders: headers })
-      return
-    }
-    authTokenProvider().then(
-      (token) => {
-        if (token) bearerRequests.add(details.id)
-        callback({ requestHeaders: token ? withBearer(headers, token) : headers })
-      },
-      () => callback({ requestHeaders: headers })
-    )
-  })
-  // Diagnostics: what does YouTube answer to API calls that carry our OAuth token? A 400/401/403 here (while the
-  // panels spin forever) means the page's own requests are being rejected because of the token.
-  ses.webRequest.onCompleted({ urls: ['*://music.youtube.com/youtubei/*'] }, (details) => {
-    if (!bearerRequests.delete(details.id)) return
-    if (details.statusCode < 400 && bearerLogged >= 5) return
-    bearerLogged++
-    console.info(`[auth] bearer request -> ${details.statusCode} ${new URL(details.url).pathname}`)
+    callback({ requestHeaders: sanitizeRequestHeaders(details.requestHeaders) })
   })
 }
 

@@ -21,7 +21,7 @@ export const otherDevicesPlugin: PluginDefinition = {
   fields: [{ type: 'action', key: 'check', label: 'Check now', actionId: 'check' }],
 
   start(ctx) {
-    const { windows, store, commands, auth } = ctx.services
+    const { windows, store, commands } = ctx.services
     const tracker = new RemoteTracker()
     let state: RemoteState = { status: 'idle' }
     let lastPollAt = 0
@@ -69,7 +69,7 @@ export const otherDevicesPlugin: PluginDefinition = {
       polling = true
       lastPollAt = Date.now()
       try {
-        const result = (await wc.executeJavaScript(`(${fetchHistory.toString()})(${auth.oauthSignedIn()})`, true)) as { status?: unknown; loggedIn?: unknown; body?: unknown }
+        const result = (await wc.executeJavaScript(`(${fetchHistory.toString()})()`, true)) as { status?: unknown; loggedIn?: unknown; body?: unknown }
         if (result?.loggedIn !== true) return publish({ status: 'signed-out', checkedAt: Date.now() })
         if (result.status === 401 || result.status === 403) return publish({ status: 'error', message: `YouTube refused the request (${result.status}); sign in again`, checkedAt: Date.now() })
         if (typeof result.status !== 'number' || result.status < 200 || result.status >= 300 || typeof result.body !== 'string' || result.body === '') {

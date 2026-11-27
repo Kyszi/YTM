@@ -23,8 +23,6 @@ import { sanitizePaletteArg } from '../shared/palette'
 import { applyGeneralSettings } from './media/media-keys'
 import { clearCacheOnly, signOutAndClear } from './session/account'
 import { MAX_COOKIE_IMPORT_BYTES, importCookies, parseCookieImport } from './session/cookie-import'
-import { DEVICE_VERIFICATION_URL } from './session/device-auth'
-import type { DeviceAuth } from './session/device-auth'
 import { openExternalSafe } from './security/external'
 import type { UpdateManager } from './updater'
 import { isTrustedRendererUrl } from './windows/window-manager'
@@ -35,7 +33,7 @@ type AnyEvent = IpcMainEvent | IpcMainInvokeEvent
 const MAX_PATCH_STRING = 50_000
 
 /** Wires renderer <-> main IPC. Every handler verifies the sender is one of our own pages. */
-export function registerIpc(services: AppServices, plugins: PluginManager, updater: UpdateManager, deviceAuth: DeviceAuth): void {
+export function registerIpc(services: AppServices, plugins: PluginManager, updater: UpdateManager): void {
   const { windows, providers, store, settings } = services
 
   /**
@@ -183,8 +181,7 @@ export function registerIpc(services: AppServices, plugins: PluginManager, updat
     const { response } = parent ? await dialog.showMessageBox(parent, options) : await dialog.showMessageBox(options)
     if (response !== 0) return false
     await signOutAndClear(session.fromPartition(YTM_PARTITION))
-    await deviceAuth.signOut()
-    windows.reloadYtm()
+    windows.reloadSignedOut()
     return true
   })
   handle(IPC.accountClearCache, async () => {
@@ -194,30 +191,11 @@ export function registerIpc(services: AppServices, plugins: PluginManager, updat
   handle(IPC.accountOpenBrowser, () => {
     openExternalSafe('https://music.youtube.com/')
   })
-  // Device-code login (primary). Secrets never leave the main process.
-  handle(IPC.accountDeviceGet, () => deviceAuth.getConfig())
-  handle(IPC.accountDeviceSet, async (_e, clientId, clientSecret) => {
-    if ((typeof clientId === 'string' && clientId.length > 512) || (typeof clientSecret === 'string' && clientSecret.length > 512)) {
-      return { ok: false, message: 'That value is too long.', config: deviceAuth.getConfig() }
-    }
-    const r = await deviceAuth.setConfig(typeof clientId === 'string' ? clientId.trim() : '', typeof clientSecret === 'string' ? clientSecret.trim() : '')
-    return { ...r, config: deviceAuth.getConfig() }
+  // Primary sign-in: a real Google web sign-in window on the music view's own session.
+  handle(IPC.accountSignIn, () => {
+    windows.openSignIn()
   })
-  handle(IPC.accountDeviceStart, () => deviceAuth.start())
-  handle(IPC.accountDeviceWait, async () => {
-    const result = await deviceAuth.wait()
-    if (result.ok) windows.reloadAfterAuth('device-code login')
-    return result
-  })
-  handle(IPC.accountDeviceOpen, () => {
-    openExternalSafe(DEVICE_VERIFICATION_URL)
-  })
-  handle(IPC.accountDeviceCancel, () => deviceAuth.cancel())
-  handle(IPC.accountDeviceSignOut, async () => {
-    await deviceAuth.signOut()
-    return deviceAuth.getConfig()
-  })
-  // Backup sign-in 2: import exported cookies into the isolated partition.
+  // Advanced fallback: import exported cookies into the isolated partition.
   handle(IPC.accountImportCookies, async (_e, text) => {
     if (typeof text !== 'string' || text.length > MAX_COOKIE_IMPORT_BYTES) {
       return { ok: false, imported: 0, skipped: 0, message: 'That is too large to be a cookie export.' }

@@ -3,7 +3,7 @@
 ## Phase 1: YouTube Music + Stream Deck (this release, v0.1)
 
 - [x] Electron + TypeScript + Vite shell, frameless titlebar, `WebContentsView` for music.youtube.com
-- [x] Persistent `persist:ytm` session, clean Chrome UA + client hints, OAuth popup handling
+- [x] Persistent `persist:ytm` session, clean Chrome UA + client hints, Google sign-in window (shared session)
 - [x] `MusicProviderAdapter` abstraction + YouTube Music provider, push-based state
 - [x] REST + WebSocket API on `127.0.0.1:26538`, optional bearer token
 - [x] Elgato Stream Deck plugin (play/pause with art, next/prev, volume keys + dial, mute, like)

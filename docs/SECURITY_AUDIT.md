@@ -109,16 +109,16 @@ Checked, no change needed:
 | Auto-update | Downgrade / tampering | `electron-updater` verifies the installer hash from `latest.yml` (https, GitHub); portable and dev builds never update |
 | Global shortcuts | Hotkey hijacking text input | The `L` key is ignored while a text field in the YouTube page is focused (reported by the preload) |
 
-### Sign-in (device code + cookie import)
+### Sign-in (Google web sign-in window + cookie import)
 
 | Risk | Control |
 | --- | --- |
-| Launching browsers with special flags | Removed. The app never spawns a process (a test scans `src/` for `child_process`, `remote-debugging`, `chrome.exe`/`msedge.exe`); the only browser interaction is `shell.openExternal` of two fixed https URLs (`google.com/device`, `music.youtube.com`) |
-| Refresh token / client secret at rest | `safeStorage` (Windows DPAPI) only; if it is unavailable nothing is saved (no plain-text fallback). File is written atomically, unreadable by other Windows users |
-| Secrets reaching the renderer | Never: the renderer only gets `{clientId, hasSecret, signedIn}`; tokens stay in the main process |
-| Token leakage to other hosts | Bearer attached only to `https://music.youtube.com/youtubei/*`, never to pages/assets/other hosts, and not when the request has a cookie session |
-| Hostile / malformed OAuth responses | Strict parsing and clamping (codes, intervals, lifetimes); `slow_down`, denial, expiry and network errors handled; poll stops on cancel |
-| Sign out | Revokes the refresh token at Google (best effort) and deletes it locally; also part of *Sign out / switch account* |
+| Launching browsers with special flags | Never. The app spawns no process (a test scans `src/` for `child_process`, `remote-debugging`, `chrome.exe`/`msedge.exe`) |
+| Sign-in window loading arbitrary sites | It starts at `accounts.google.com/ServiceLogin`, navigations are limited to https Google / YouTube / gstatic hosts, anything else opens in the default browser, popups never create windows, no `<webview>` |
+| Isolation | `sandbox`, `contextIsolation`, no Node, no preload. It shares only the `persist:ytm` session with the player, so the login cookies reach it directly; no tokens ever pass through our code |
+| Browser fingerprint | Clean desktop Chrome UA + client hints (no `Electron`, no app name, Chromium major from `process.versions.chrome`). `navigator.userAgentData` is normalised with a CDP `Emulation.setUserAgentOverride` attached to this one short-lived window only (the player view has no debugger) |
+| Completion | The window closes itself when it lands back on `https://music.youtube.com` and a session cookie exists; cookies are flushed to disk and the player reloads |
+| Sign out | *Sign out / switch account* (after confirmation) clears cookies and all site data of the partition and reloads YouTube Music |
 | Cookie import | Accepts JSON, cookies.txt, or a DevTools cURL / Cookie header; only youtube.com / google.com, validated names/values, size cap 512 KB, `__Host-`/`__Secure-` rules, expired dropped |
 
 ### Verified OK (no change needed)

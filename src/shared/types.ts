@@ -180,26 +180,6 @@ export type PlayerCommandName =
   | 'shuffle'
   | 'repeat'
 
-/** API exposed to renderer windows through contextBridge as `window.ytmd`. */
-export interface DeviceCodeInfo {
-  userCode: string
-  verificationUrl: string
-  expiresIn: number
-}
-
-export interface DeviceAuthConfig {
-  clientId: string
-  hasSecret: boolean
-  signedIn: boolean
-  encryptionAvailable: boolean
-}
-
-export interface DeviceAuthResult {
-  ok: boolean
-  cancelled?: boolean
-  message: string
-}
-
 export interface CookieImportResult {
   ok: boolean
   imported: number
@@ -253,17 +233,8 @@ export interface ShellApi {
     clearCache(): Promise<void>
     /** Opens https://music.youtube.com in the user's normal default browser (no flags, no profile tricks). */
     openInBrowser(): Promise<void>
-    /** Sign in with a Google device code (approve at google.com/device in the normal browser). */
-    device: {
-      getConfig(): Promise<DeviceAuthConfig>
-      setConfig(clientId: string, clientSecret: string): Promise<{ ok: boolean; message?: string; config: DeviceAuthConfig }>
-      start(): Promise<{ ok: true; info: DeviceCodeInfo } | { ok: false; message: string }>
-      /** Resolves when the code was approved, denied, expired or cancelled. */
-      wait(): Promise<DeviceAuthResult>
-      openVerification(): Promise<void>
-      cancel(): Promise<void>
-      signOut(): Promise<DeviceAuthConfig>
-    }
+    /** Opens the Google sign-in window (shares the music view's session) and reloads YouTube Music once signed in. */
+    signIn(): Promise<void>
     /** Backup sign-in: imports exported youtube.com / google.com cookies, then reloads YouTube Music. */
     importCookies(text: string): Promise<CookieImportResult>
   }

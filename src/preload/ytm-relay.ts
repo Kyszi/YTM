@@ -1,6 +1,6 @@
 /**
  * Isolated-world preload for the music.youtube.com WebContentsView ONLY. Google sign-in never
- * happens inside the app (see session/device-auth.ts and the Settings sign-in panel).
+ * happens in this view: it opens in its own window (see session/signin-window.ts).
  *
  *  1. Injects the player bridge into the page's MAIN world.
  *  2. Relays the bridge's state events (CustomEvent with a JSON string) to main.

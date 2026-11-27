@@ -21,8 +21,7 @@ import { YouTubeMusicProvider } from './providers/youtube-music/adapter'
 import { WebContentsBridge, attachEditingRelay, attachStateRelay, attachVizRelay } from './providers/youtube-music/bridge'
 import { watchSignIn } from './session/auth-handoff'
 import { enableCookiePersistence } from './session/cookie-persistence'
-import { DeviceAuth } from './session/device-auth'
-import { applyUserAgentToSession, setAuthTokenProvider } from './session/user-agent'
+import { applyUserAgentToSession } from './session/user-agent'
 import { collectSecretKeys } from './settings/secrets'
 import { SettingsStore } from './settings/store'
 import { WindowManager } from './windows/window-manager'
@@ -71,11 +70,6 @@ async function bootstrap(): Promise<void> {
   await app.whenReady()
   const secretBox = electronSecretBox(safeStorage)
   await settings.unlockSecrets(secretBox)
-
-  // --- device-code login: access token (auto-refreshed) for YouTube Music API calls
-  const deviceAuth = new DeviceAuth(join(userData, 'device-auth.bin'), secretBox)
-  await deviceAuth.init()
-  setAuthTokenProvider(() => deviceAuth.getAccessToken())
 
   // --- sign-in hardening: clean UA on every session we use
   applyUserAgentToSession(session.defaultSession)
@@ -143,7 +137,6 @@ async function bootstrap(): Promise<void> {
       setEnabled: async (id, enabled) => void (await plugins?.setEnabled(id, enabled)),
       setSettings: (id, patch) => plugins?.setSettings(id, patch)
     },
-    auth: { oauthSignedIn: () => deviceAuth.getConfig().signedIn },
     userDataPath: userData,
     appVersion: app.getVersion()
   }
@@ -151,7 +144,7 @@ async function bootstrap(): Promise<void> {
   plugins = new PluginManager(services, builtinPlugins)
   const updater = new UpdateManager()
   registerBuiltinCommands(services, plugins, updater)
-  registerIpc(services, plugins, updater, deviceAuth)
+  registerIpc(services, plugins, updater)
   updater.scheduleStartupCheck(() => settings.getGeneral().checkForUpdates)
 
   // Window + (not yet loaded) YTM view exist; plugins may adjust initialUrl / flags first.

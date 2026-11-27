@@ -1,11 +1,11 @@
 name: Release
 
-# Push a version tag (e.g. v0.1.0) to build and publish the Windows installer, the
+# Push a version tag (e.g. v1.0.1) to build and publish the Windows installer, the
 # portable exe, the Stream Deck plugin, update metadata and SHA256SUMS.txt to a GitHub Release.
 on:
   push:
     tags:
-      - 'v*.*.*'
+      - 'v*'
 
 permissions:
   contents: write
@@ -55,6 +55,8 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          draft: false
+          prerelease: false
           generate_release_notes: true
           fail_on_unmatched_files: true
           files: |

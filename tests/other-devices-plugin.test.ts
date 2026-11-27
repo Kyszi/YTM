@@ -52,7 +52,6 @@ function setup() {
   const win = { isDestroyed: () => false, isVisible: () => visible, isMinimized: () => minimized }
   let visible = true
   let minimized = false
-  let oauth = false
   const windows = { ytmContents: () => wc, mainWindow: win }
   const commands = {
     register: (list: { id: string; run: () => void | Promise<void> }[]) => {
@@ -61,7 +60,7 @@ function setup() {
     }
   }
   const ctx = {
-    services: { windows, store, commands, auth: { oauthSignedIn: () => oauth } },
+    services: { windows, store, commands },
     settings: { get: () => ({}), set: vi.fn(), onChange: vi.fn() },
     setStatus: (s: Record<string, unknown>) => void (status = s),
     registerCommands: (list: { id: string; run: () => void | Promise<void> }[]) => list.forEach((c) => registered.set(c.id, c.run)),
@@ -76,7 +75,6 @@ function setup() {
     executed,
     status: () => status,
     setAnswer: (a: unknown) => void (answer = a),
-    setOauth: (v: boolean) => void (oauth = v),
     window: { hide: () => (visible = false), minimize: () => (minimized = true), show: () => ((visible = true), (minimized = false)) }
   }
 }
@@ -106,14 +104,6 @@ describe('Other Devices plugin', () => {
     expect(String(t.status()['state'])).toBe('Last played on another device: Baseline - X')
     expect(lastRemote()).toContain('"title":"Baseline"')
     expect(lastRemote()).toContain('"playing":false')
-    t.dispose()
-  })
-
-  it('tells the page whether the app holds an OAuth session (so an OAuth-only sign-in is not treated as signed out)', async () => {
-    const t = await start()
-    t.setOauth(true)
-    await vi.advanceTimersByTimeAsync(20_000)
-    expect(t.executed.find((c) => c.includes('FEmusic_history'))).toMatch(/\)\(true\)$/)
     t.dispose()
   })
 

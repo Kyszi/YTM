@@ -46,18 +46,10 @@ const api: ShellApi = {
     set: (patch) => ipcRenderer.invoke(IPC.generalSet, patch)
   },
   account: {
+    signIn: () => ipcRenderer.invoke(IPC.accountSignIn),
     signOut: () => ipcRenderer.invoke(IPC.accountSignOut),
     clearCache: () => ipcRenderer.invoke(IPC.accountClearCache),
     openInBrowser: () => ipcRenderer.invoke(IPC.accountOpenBrowser),
-    device: {
-      getConfig: () => ipcRenderer.invoke(IPC.accountDeviceGet),
-      setConfig: (clientId, clientSecret) => ipcRenderer.invoke(IPC.accountDeviceSet, clientId, clientSecret),
-      start: () => ipcRenderer.invoke(IPC.accountDeviceStart),
-      wait: () => ipcRenderer.invoke(IPC.accountDeviceWait),
-      openVerification: () => ipcRenderer.invoke(IPC.accountDeviceOpen),
-      cancel: () => ipcRenderer.invoke(IPC.accountDeviceCancel),
-      signOut: () => ipcRenderer.invoke(IPC.accountDeviceSignOut)
-    },
     importCookies: (text) => ipcRenderer.invoke(IPC.accountImportCookies, text)
   },
   backup: {

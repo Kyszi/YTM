@@ -37,3 +37,33 @@ export function watchSignIn(ses: Session, onSignedIn: (cookieName: string) => vo
   ses.cookies.on('changed', listener)
   return () => ses.cookies.removeListener('changed', listener)
 }
+
+/** Real Google web sign-in; `continue` brings the user back to YouTube Music once the session cookies exist. */
+export const SIGN_IN_URL = 'https://accounts.google.com/ServiceLogin?continue=https://music.youtube.com/'
+
+/** The sign-in flow is finished when the sign-in window lands back on music.youtube.com. */
+export function isSignInLandingUrl(raw: string): boolean {
+  try {
+    const u = new URL(raw)
+    return u.protocol === 'https:' && u.hostname === 'music.youtube.com'
+  } catch {
+    return false
+  }
+}
+
+/** Hosts the sign-in window may show: Google / YouTube and their static asset hosts, https only. */
+const SIGN_IN_HOSTS = /(^|\.)(google\.com|youtube\.com|gstatic\.com|googleusercontent\.com|googleapis\.com)$/
+
+export function isSignInWindowUrl(raw: string): boolean {
+  try {
+    const u = new URL(raw)
+    return u.protocol === 'https:' && !u.username && !u.password && SIGN_IN_HOSTS.test(u.hostname)
+  } catch {
+    return false
+  }
+}
+
+/** True when the cookie list contains a signed-in Google session. */
+export function hasSignInCookie(cookies: readonly Pick<Cookie, 'name' | 'domain'>[]): boolean {
+  return cookies.some(isSignInCookie)
+}

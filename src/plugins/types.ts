@@ -19,8 +19,6 @@ export interface AppServices {
   commands: import('../main/commands').CommandRegistry
   settings: SettingsStore
   plugins: PluginControl
-  /** Which sign-in the app holds (the page alone cannot tell: an OAuth session leaves it "signed out"). */
-  auth: { oauthSignedIn(): boolean }
   userDataPath: string
   appVersion: string
 }
