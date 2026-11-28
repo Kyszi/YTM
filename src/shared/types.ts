@@ -158,8 +158,21 @@ export interface PairPrompt {
 export interface UpdateStatus {
   state: 'idle' | 'unsupported' | 'checking' | 'none' | 'available' | 'downloading' | 'downloaded' | 'error'
   message?: string
+  /** The newer version, once one was found. */
   version?: string
   percent?: number
+  /** The version that is running now. */
+  currentVersion?: string
+  /** Release notes of the newer version, as plain text. */
+  notes?: string
+  /** Portable build: it cannot replace itself, so "update" means downloading the new portable exe in the browser. */
+  portable?: boolean
+  /** The installed build can download and install the update by itself (not portable, not a dev run). */
+  canInstall?: boolean
+  /** Something went wrong (or Windows may block a silent install): the browser download of the installer is offered. */
+  fallback?: boolean
+  /** When the last check finished (ms since epoch). */
+  checkedAt?: number
 }
 
 export type PlayerCommandName =
@@ -197,7 +210,8 @@ export interface ShellApi {
     close(): void
     isMaximized(): Promise<boolean>
     onMaximizedChange(cb: (maximized: boolean) => void): () => void
-    openSettings(): void
+    /** Optional tab id ("account" ...); unknown values are ignored by main. */
+    openSettings(tab?: string): void
     closeSettings(): void
     toggleMiniPlayer(): void
     hideMiniPlayer(): void
@@ -286,6 +300,12 @@ export interface ShellApi {
   updates: {
     getStatus(): Promise<UpdateStatus>
     check(): Promise<UpdateStatus>
+    /** Download the found update (installed build) or open the new portable exe's download (portable build). */
+    download(): Promise<UpdateStatus>
+    /** Restart and install an update that finished downloading. */
+    install(): Promise<UpdateStatus>
+    /** Fallback: open the newest Setup / Portable installer from GitHub Releases in the default browser. */
+    openInstaller(): Promise<boolean>
     onStatus(cb: (status: UpdateStatus) => void): () => void
   }
 }

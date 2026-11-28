@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { NavState } from '../../shared/types'
-import { usePlayerState, usePlugins } from '../hooks/useYtmd'
+import { usePlayerState, usePlugins, useUpdateStatus } from '../hooks/useYtmd'
 import { Ticker } from './Ticker'
 import { BackIcon, CloseIcon, CommandIcon, ForwardIcon, GearIcon, LyricsIcon, MaximizeIcon, MinimizeIcon, MiniIcon, RestoreIcon } from './icons'
 
@@ -51,6 +51,7 @@ export function Titlebar(): React.JSX.Element {
   const state = usePlayerState()
   const nav = useNavState()
   const { plugins } = usePlugins()
+  const { newer } = useUpdateStatus()
   const [maximized, setMaximized] = useState(false)
   const miniEnabled = plugins.find((p) => p.id === 'mini-player')?.enabled ?? false
   const lyricsEnabled = plugins.find((p) => p.id === 'lyrics')?.enabled ?? false
@@ -114,8 +115,14 @@ export function Titlebar(): React.JSX.Element {
             <MiniIcon />
           </IconButton>
         )}
-        <IconButton title="Settings & plugins" onClick={() => window.ytmd.window.openSettings()}>
-          <GearIcon />
+        <IconButton
+          title={newer ? `Update available: v${newer}. Open Settings` : 'Settings & plugins'}
+          onClick={() => window.ytmd.window.openSettings(newer ? 'account' : undefined)}
+        >
+          <span className="relative grid place-items-center">
+            <GearIcon />
+            {newer && <span className="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-accent shadow-[0_0_6px_var(--color-accent)]" aria-hidden="true" />}
+          </span>
         </IconButton>
         <span className="mx-1 h-[16px] w-px shrink-0 bg-white/10" aria-hidden="true" />
         <IconButton title="Minimize" wide onClick={() => window.ytmd.window.minimize()}>

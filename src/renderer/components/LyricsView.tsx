@@ -29,30 +29,43 @@ function LyricsViz({ opacity }: { opacity: number }): React.JSX.Element {
     if (!el || !g) return
     const target = new Float32Array(32)
     const shown = new Float32Array(32)
-    const off = window.ytmd.viz.onFrame((bands) => {
-      for (let i = 0; i < 32; i++) target[i] = (bands[i] ?? 0) / 255
-    })
+    let lastFrame = 0
     let raf = 0
-    const draw = (): void => {
-      raf = requestAnimationFrame(draw)
+    // Demand driven: a frame is drawn only while bars are moving. Paused, or with the visualizer off, nothing is scheduled
+    // (a permanent 60 fps canvas loop keeps the GPU and compositor busy for nothing).
+    const schedule = (): void => {
+      if (!raf) raf = requestAnimationFrame(draw)
+    }
+    const off = window.ytmd.viz.onFrame((bands) => {
+      lastFrame = performance.now()
+      for (let i = 0; i < 32; i++) target[i] = (bands[i] ?? 0) / 255
+      schedule()
+    })
+    function draw(): void {
+      raf = 0
+      if (performance.now() - lastFrame > 400) target.fill(0) // frames stopped (paused): let the bars fall and stop
       const dpr = window.devicePixelRatio || 1
-      const w = Math.round(el.clientWidth * dpr)
-      const h = Math.round(el.clientHeight * dpr)
-      if (el.width !== w || el.height !== h) {
-        el.width = w
-        el.height = h
+      const w = Math.round(el!.clientWidth * dpr)
+      const h = Math.round(el!.clientHeight * dpr)
+      if (el!.width !== w || el!.height !== h) {
+        el!.width = w
+        el!.height = h
       }
-      g.clearRect(0, 0, w, h)
-      g.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--color-accent').trim() || '#ff3d5a'
+      g!.clearRect(0, 0, w, h)
+      g!.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--color-accent').trim() || '#ff3d5a'
       const gap = 3 * dpr
       const bw = w / 32 - gap
+      let moving = false
       for (let i = 0; i < 32; i++) {
         shown[i] = Math.max(target[i], shown[i] * 0.88) // quick attack, soft release
+        if (shown[i] < 0.004) shown[i] = 0
+        else moving = true
         const bh = Math.max(2 * dpr, shown[i] * h)
-        g.fillRect(i * (bw + gap) + gap / 2, h - bh, bw, bh)
+        g!.fillRect(i * (bw + gap) + gap / 2, h - bh, bw, bh)
       }
+      if (moving) schedule()
     }
-    raf = requestAnimationFrame(draw)
+    schedule()
     return () => {
       cancelAnimationFrame(raf)
       off()

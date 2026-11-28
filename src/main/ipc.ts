@@ -20,6 +20,7 @@ import { getRendererVars } from './appearance-state'
 import { MAX_BACKUP_BYTES, buildBackup, parseBackup } from './backup'
 import { getLyrics } from './lyrics-state'
 import { sanitizePaletteArg } from '../shared/palette'
+import { resolveTabRequest } from '../shared/settings-schema'
 import { applyGeneralSettings } from './media/media-keys'
 import { clearCacheOnly, signOutAndClear } from './session/account'
 import { MAX_COOKIE_IMPORT_BYTES, importCookies, parseCookieImport } from './session/cookie-import'
@@ -68,7 +69,7 @@ export function registerIpc(services: AppServices, plugins: PluginManager, updat
   })
   on(IPC.winClose, (e) => senderWindow(e)?.close())
   handle(IPC.winIsMaximized, (e) => senderWindow(e)?.isMaximized() ?? false)
-  on(IPC.winOpenSettings, () => windows.openSettings())
+  on(IPC.winOpenSettings, (_e, tab) => windows.openSettings(typeof tab === 'string' && resolveTabRequest(tab) ? tab : undefined))
   on(IPC.winCloseSettings, () => windows.closeSettings())
   on(IPC.winToggleMini, () => windows.toggleMini())
   on(IPC.winHideMini, () => windows.hideMini())
@@ -297,6 +298,10 @@ export function registerIpc(services: AppServices, plugins: PluginManager, updat
   // ---- updates
   handle(IPC.updatesGet, () => updater.getStatus())
   handle(IPC.updatesCheck, () => updater.check())
+  // None of these take an argument: the URLs the updater opens are built in main from a validated version.
+  handle(IPC.updatesDownload, () => updater.download())
+  handle(IPC.updatesInstall, () => updater.install())
+  handle(IPC.updatesOpenInstaller, () => updater.openInstaller())
   updater.onStatus((status) => windows.broadcast(IPC.updatesStatus, status))
 
   // ---- general settings

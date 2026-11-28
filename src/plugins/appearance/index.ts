@@ -19,7 +19,7 @@ import {
 } from '../../shared/themes'
 import type { AmbientColors, AppearanceSettings } from '../../shared/themes'
 import type { PluginDefinition } from '../types'
-import { EXTENSION_FOR, MAX_BACKGROUND_BYTES, MAX_STORED_BACKGROUNDS, sniffImageType } from './images'
+import { EXTENSION_FOR, MAX_BACKGROUNDS_TOTAL_BYTES, MAX_BACKGROUND_BYTES, MAX_STORED_BACKGROUNDS, sniffImageType } from './images'
 import { themeBridge } from './inject'
 import { ambientFromBitmap } from './palette'
 
@@ -174,21 +174,30 @@ export const appearancePlugin: PluginDefinition = {
     })
 
     // ---- background image management (copy into userData/backgrounds, sniff, prune)
+    /** Newest first; drops files beyond the count cap, then the oldest until the folder fits the size cap. `keep` always stays. */
     const pruneOld = (keep: string): void => {
       try {
         const files = readdirSync(dir)
-          .map((name) => ({ name, mtime: statSync(resolveInside(dir, name) ?? dir).mtimeMs }))
-          .sort((a, b) => b.mtime - a.mtime)
-        for (const f of files.slice(MAX_STORED_BACKGROUNDS)) {
-          if (f.name !== keep) {
-            const p = resolveInside(dir, f.name)
-            if (p) unlinkSync(p)
-          }
-        }
+          .map((name) => {
+            const p = resolveInside(dir, name)
+            const st = p ? statSync(p) : null
+            return { name, p, mtime: st?.mtimeMs ?? 0, size: st?.size ?? 0 }
+          })
+          .sort((x, y) => y.mtime - x.mtime)
+        let total = 0
+        files.forEach((f, i) => {
+          total += f.size
+          const overCount = i >= MAX_STORED_BACKGROUNDS
+          const overSize = total > MAX_BACKGROUNDS_TOTAL_BYTES
+          if (f.name === keep || !f.p || !(overCount || overSize)) return
+          unlinkSync(f.p)
+          total -= f.size
+        })
       } catch (err) {
         ctx.log('prune failed', err)
       }
     }
+    pruneOld(settings().imageFile || '') // startup: bring an over-full folder back under its caps
 
     const chooseImage = async (): Promise<void> => {
       const options = {

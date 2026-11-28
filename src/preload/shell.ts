@@ -19,7 +19,7 @@ const api: ShellApi = {
     close: () => ipcRenderer.send(IPC.winClose),
     isMaximized: () => ipcRenderer.invoke(IPC.winIsMaximized),
     onMaximizedChange: (cb) => subscribe<boolean>(IPC.winMaximizedChanged, cb),
-    openSettings: () => ipcRenderer.send(IPC.winOpenSettings),
+    openSettings: (tab) => ipcRenderer.send(IPC.winOpenSettings, typeof tab === 'string' ? tab : undefined),
     closeSettings: () => ipcRenderer.send(IPC.winCloseSettings),
     toggleMiniPlayer: () => ipcRenderer.send(IPC.winToggleMini),
     hideMiniPlayer: () => ipcRenderer.send(IPC.winHideMini),
@@ -92,6 +92,9 @@ const api: ShellApi = {
   updates: {
     getStatus: () => ipcRenderer.invoke(IPC.updatesGet),
     check: () => ipcRenderer.invoke(IPC.updatesCheck),
+    download: () => ipcRenderer.invoke(IPC.updatesDownload),
+    install: () => ipcRenderer.invoke(IPC.updatesInstall),
+    openInstaller: () => ipcRenderer.invoke(IPC.updatesOpenInstaller),
     onStatus: (cb) => subscribe<UpdateStatus>(IPC.updatesStatus, cb)
   }
 }

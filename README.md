@@ -122,8 +122,7 @@ These numbers were measured on an earlier build; the 1.0 timer changes above onl
    anyway*. You can verify a download against `SHA256SUMS.txt` on the release page:
    `Get-FileHash .\YTM-Desktop-Setup-<version>.exe -Algorithm SHA256`.
 
-Installed builds check GitHub Releases for updates (Settings, General, Updates; can be turned off). The portable build does not
-self-update. Trouble signing in? **Settings, Account, Backup & Diagnostics, Sign out / switch account** wipes the app's login and
+Installed builds check GitHub Releases for updates (Settings, Account, Backup & Diagnostics, Updates; the startup check can be turned off). When a newer version is found you see its release notes and a **Download & Install Update** button; nothing is downloaded until you press it. If Windows or an antivirus blocks the in-app update, **Download latest installer** opens the newest Setup file in your browser. The portable build cannot replace itself: it shows the new version and opens the portable exe's download page. Trouble signing in? **Settings, Account, Backup & Diagnostics, Sign out / switch account** wipes the app's login and
 site data so you can start fresh.
 
 ### Build and run from source

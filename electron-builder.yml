@@ -14,6 +14,11 @@ files:
   - '!**/*.md'
   - '!node_modules/**/{test,tests,__tests__,docs,example,examples,.github}/**'
   - '!node_modules/**/{CHANGELOG*,HISTORY*,README*,.npmignore,.eslintrc*,tsconfig*.json}'
+  # TypeScript sources / declarations, flow types, editor and CI leftovers inside dependencies are never loaded at runtime
+  - '!node_modules/**/*.{ts,tsx,mts,cts,flow}'
+  - '!node_modules/**/{.editorconfig,.gitattributes,.travis.yml,.prettierrc*,.babelrc*,Makefile,*.log}'
+  - '!node_modules/.bin/**'
+  - '!node_modules/**/{benchmark,benchmarks,coverage,.nyc_output}/**'
 asar: true
 afterPack: scripts/after-pack.cjs
 # The installer is compressed once at build time (LZMA); this does not change how fast the app starts.
@@ -26,6 +31,10 @@ electronLanguages:
 # Code signing is automatic when CSC_LINK / CSC_KEY_PASSWORD (or WIN_CSC_LINK / WIN_CSC_KEY_PASSWORD)
 # are set in the environment (see .github/workflows/release.yml). Unsigned builds are fine until then.
 forceCodeSigning: false
+# Unsigned builds and in-app updates: electron-updater only checks the installer's Authenticode signature when
+# `win.publisherName` is set. It is deliberately NOT set while the builds are unsigned (the update would be rejected);
+# the installer's integrity is verified from the SHA-512 in latest.yml instead. Set publisherName together with the
+# signing secrets, never before (tests/updater.test.ts guards this).
 
 # Auto-update feed (electron-updater). CI overrides owner/repo from the GitHub repository;
 # local builds use the owner/repo below.

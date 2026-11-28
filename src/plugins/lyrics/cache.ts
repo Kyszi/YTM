@@ -33,6 +33,10 @@ export function normalizeLine(l: unknown): LyricLine | null {
 /** A "no lyrics found" answer is only trusted for a while: LRCLIB gains new entries daily. */
 export const MISS_TTL_MS = 3 * 24 * 60 * 60 * 1000
 export const MAX_ENTRIES = 2000
+/** Size and age caps on top of the entry count: a long-lived profile stays small whatever the songs. */
+export const MAX_CACHE_BYTES = 30 * 1024 * 1024
+export const MAX_ENTRY_AGE_MS = 180 * 24 * 60 * 60 * 1000
+const STALE_TMP_MS = 60 * 60 * 1000
 
 /**
  * File-per-track cache in userData/lyrics-cache. Keys are SHA-1 hex (so a key can never
@@ -81,12 +85,31 @@ export class LyricsCache {
     }
   }
 
+  /** Runs once, when the cache opens (app start): expired entries, stale temp files, then the oldest until count and size fit. */
   private prune(): void {
     try {
-      const files = readdirSync(this.dir).filter((n) => /^[0-9a-f]{40}\.json$/.test(n))
-      if (files.length <= MAX_ENTRIES) return
-      const aged = files.map((n) => ({ n, t: statSync(join(this.dir, n)).mtimeMs })).sort((a, b) => a.t - b.t)
-      for (const { n } of aged.slice(0, files.length - MAX_ENTRIES)) unlinkSync(join(this.dir, n))
+      const now = this.now()
+      let entries: { n: string; t: number; size: number }[] = []
+      for (const n of readdirSync(this.dir)) {
+        const isEntry = /^[0-9a-f]{40}\.json$/.test(n)
+        const isTmp = /^[0-9a-f]{40}\.json\.tmp$/.test(n)
+        if (!isEntry && !isTmp) continue
+        const st = statSync(join(this.dir, n))
+        if (isTmp) {
+          if (now - st.mtimeMs > STALE_TMP_MS) unlinkSync(join(this.dir, n)) // an interrupted write
+        } else if (now - st.mtimeMs > MAX_ENTRY_AGE_MS) {
+          unlinkSync(join(this.dir, n)) // not played in half a year
+        } else entries.push({ n, t: st.mtimeMs, size: st.size })
+      }
+      entries = entries.sort((a, b) => b.t - a.t) // newest first
+      let total = 0
+      entries.forEach((e, i) => {
+        total += e.size
+        if (i >= MAX_ENTRIES || total > MAX_CACHE_BYTES) {
+          unlinkSync(join(this.dir, e.n))
+          total -= e.size
+        }
+      })
     } catch {
       /* best effort */
     }

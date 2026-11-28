@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { PANELS, SETTINGS_TABS, normalizeQuery, pluginsForTab, resolveTabRequest, searchSettings, tabOfPlugin } from '../../shared/settings-schema'
 import type { SettingsTabId } from '../../shared/settings-schema'
-import type { GeneralSettings, PluginInfo, SettingField, SettingValue, UpdateStatus } from '../../shared/types'
-import { usePlugins } from '../hooks/useYtmd'
+import type { GeneralSettings, PluginInfo, SettingField, SettingValue } from '../../shared/types'
+import { usePlugins, useUpdateStatus } from '../hooks/useYtmd'
 import { AppearanceTab } from './AppearanceTab'
 import { Btn, Section, Switch } from './controls'
 import { CloseIcon } from './icons'
@@ -488,28 +488,107 @@ function BackupPanel(): React.JSX.Element {
   )
 }
 
-function MaintenancePanel(): React.JSX.Element {
+function UpdatesSection(): React.JSX.Element {
   const [g, patch] = useGeneral()
-  const [update, setUpdate] = useState<UpdateStatus>({ state: 'idle' })
+  const { status: u, setStatus } = useUpdateStatus()
+  const [opened, setOpened] = useState(false)
+  const current = u.currentVersion || window.ytmd.version || 'dev'
+  const busy = u.state === 'checking' || u.state === 'downloading'
+  const hasUpdate = u.state === 'available' || u.state === 'downloading' || u.state === 'downloaded' || (u.state === 'error' && !!u.version)
+  const portable = u.portable === true
+  const fallbackText = portable ? 'Download latest portable exe' : 'Download latest installer'
+  return (
+    <section className="space-y-3 rounded-xl border border-line bg-panel p-4" aria-live="polite">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <div className="text-[14px] font-semibold">Updates</div>
+          <p className="text-muted">
+            Installed version: <span className="text-fg">v{current}</span>
+            {portable && ' (portable)'}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          {g && <Switch checked={g.checkForUpdates} label="Check for updates on startup" onChange={(x) => patch({ checkForUpdates: x })} />}
+          <Btn disabled={busy} onClick={() => void window.ytmd.updates.check().then(setStatus)}>
+            {u.state === 'checking' ? 'Checking…' : 'Check for Updates'}
+          </Btn>
+        </div>
+      </div>
+
+      {u.message && !hasUpdate && <p className={u.state === 'error' ? 'rounded-lg bg-red-500/10 px-3 py-2 text-red-300' : 'text-muted'}>{u.message}</p>}
+      {u.checkedAt ? <p className="text-[11px] text-muted">Last checked {new Date(u.checkedAt).toLocaleString()}</p> : null}
+
+      {hasUpdate && (
+        <div className="space-y-2 rounded-lg border border-accent/40 bg-accent/10 p-3">
+          <div className="text-[13px] font-semibold text-fg">
+            New version available: v{u.version} <span className="font-normal text-muted">(you have v{current})</span>
+          </div>
+          {u.notes && <pre className="max-h-40 overflow-y-auto whitespace-pre-wrap font-sans text-[12px] text-muted">{u.notes}</pre>}
+          {u.state === 'downloading' && (
+            <div className="h-1.5 overflow-hidden rounded-full bg-white/10" role="progressbar" aria-valuenow={u.percent ?? 0} aria-valuemin={0} aria-valuemax={100}>
+              <div className="h-full bg-accent transition-[width]" style={{ width: `${u.percent ?? 0}%` }} />
+            </div>
+          )}
+          {u.state === 'error' && u.message && <p className="rounded-md bg-red-500/10 px-3 py-2 text-red-300">{u.message}</p>}
+          {u.state === 'downloaded' && <p className="text-muted">{u.message}</p>}
+          <div className="flex flex-wrap items-center gap-2">
+            {u.state === 'available' && u.canInstall && (
+              <Btn active onClick={() => void window.ytmd.updates.download().then(setStatus)}>
+                Download &amp; Install Update
+              </Btn>
+            )}
+            {u.state === 'downloading' && (
+              <Btn disabled onClick={() => undefined}>
+                Downloading… {u.percent ?? 0}%
+              </Btn>
+            )}
+            {u.state === 'downloaded' && (
+              <Btn active onClick={() => void window.ytmd.updates.install().then(setStatus)}>
+                Restart &amp; Install
+              </Btn>
+            )}
+            {u.state === 'available' && !u.canInstall && (
+              <Btn active onClick={() => void window.ytmd.updates.download().then(setStatus)}>
+                Download new portable exe
+              </Btn>
+            )}
+            <Btn title="Opens the newest release file from GitHub in your browser" onClick={() => void window.ytmd.updates.openInstaller().then(() => setOpened(true))}>
+              {fallbackText}
+            </Btn>
+          </div>
+          {opened && <p className="text-[11px] text-muted">Opened in your browser. Run the downloaded file to update.</p>}
+        </div>
+      )}
+
+      {u.state === 'error' && !hasUpdate && u.fallback && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Btn onClick={() => void window.ytmd.updates.openInstaller().then(() => setOpened(true))}>{fallbackText}</Btn>
+          {opened && <span className="text-[11px] text-muted">Opened the releases page in your browser.</span>}
+        </div>
+      )}
+
+      {portable && (
+        <p className="rounded-lg bg-amber-400/10 px-3 py-2 text-amber-200">
+          This is the portable build: it cannot update itself. When a new version is found, download the new portable exe and run it in place of this one. Your settings and sign-in stay in the profile folder.
+        </p>
+      )}
+      <p className="text-[11px] text-muted">
+        Updates come from this app&apos;s GitHub Releases and are checked against the SHA-512 in the release. The Windows builds are not code-signed, so Windows SmartScreen may warn when
+        you run a downloaded installer by hand: choose More info, then Run anyway. If an in-app update ever fails, use the download button above.
+      </p>
+    </section>
+  )
+}
+
+function MaintenancePanel(): React.JSX.Element {
   const [notice, setNotice] = useState('')
-  useEffect(() => {
-    void window.ytmd.updates.getStatus().then(setUpdate)
-    return window.ytmd.updates.onStatus(setUpdate)
-  }, [])
   const v = window.ytmd.versions
   return (
     <div className="space-y-3">
       <Section title="Cache" description="Clears cached pages and images (you stay signed in).">
         <Btn onClick={() => void window.ytmd.account.clearCache().then(() => setNotice('Cache cleared.'))}>Clear cache</Btn>
       </Section>
-      <Section title="Updates" description={update.message ?? `Version ${window.ytmd.version || 'dev'}. Checks GitHub Releases.`}>
-        <div className="flex items-center gap-3">
-          {g && <Switch checked={g.checkForUpdates} label="Check for updates on startup" onChange={(x) => patch({ checkForUpdates: x })} />}
-          <Btn disabled={update.state === 'checking' || update.state === 'downloading'} onClick={() => void window.ytmd.updates.check().then(setUpdate)}>
-            Check now
-          </Btn>
-        </div>
-      </Section>
+      <UpdatesSection />
       <section className="rounded-xl border border-line bg-panel p-4">
         <div className="text-[14px] font-semibold">Diagnostics</div>
         <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-muted">
@@ -565,6 +644,7 @@ export function SettingsModal(): React.JSX.Element {
   const [tab, setTab] = useState<SettingsTabId>('appearance')
   const [query, setQuery] = useState('')
   const { plugins } = usePlugins()
+  const { newer } = useUpdateStatus()
   const [signInRequest, setSignInRequest] = useState(0)
   const search = useRef<HTMLInputElement>(null)
 
@@ -644,6 +724,7 @@ export function SettingsModal(): React.JSX.Element {
                   }`}
                 >
                   <span className="truncate">{t.label}</span>
+                  {t.id === 'account' && newer && <span className="h-2 w-2 shrink-0 rounded-full bg-accent" title={`Update v${newer} available`} aria-label="Update available" />}
                   {searching && hits > 0 && <span className="rounded-full bg-accent px-1.5 text-[11px] font-semibold text-white">{hits}</span>}
                 </button>
               )
@@ -673,6 +754,18 @@ export function SettingsModal(): React.JSX.Element {
           </header>
 
           <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-6">
+            {newer && tab !== 'account' && !searching && (
+              <button
+                type="button"
+                onClick={() => setTab('account')}
+                className="flex w-full items-center justify-between gap-3 rounded-lg border border-accent/40 bg-accent/10 px-3 py-2 text-left text-fg hover:bg-accent/15"
+              >
+                <span>
+                  YTM Desktop v{newer} is available <span className="text-muted">(you have v{window.ytmd.version || 'dev'})</span>
+                </span>
+                <span className="shrink-0 text-accent">View update →</span>
+              </button>
+            )}
             {searching ? (
               results.plugins.length + results.panels.length === 0 ? (
                 <p className="py-10 text-center text-muted">No settings match “{query.trim()}”.</p>

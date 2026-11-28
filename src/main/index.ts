@@ -8,6 +8,7 @@ import type { AppServices } from '../plugins/types'
 import { registerBuiltinCommands } from './builtin-commands'
 import { CommandRegistry } from './commands'
 import { registerIpc } from './ipc'
+import { DISK_CACHE_BYTES, MEDIA_CACHE_BYTES, cleanUserData, trimCachesIfOversized } from './maintenance'
 import { registerAssetProtocol, registerAssetScheme } from './security/protocols'
 import {
   applyGeneralSettings,
@@ -50,6 +51,14 @@ else enableNativeMediaSession()
 // (The player used to be exempt from background throttling for good, via two global switches. Throttling is now per
 // page and follows playback: see WindowManager.setPlaybackActive. A paused, hidden player costs almost nothing.)
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required')
+// Chromium caps its own caches (it evicts old entries by itself) so a profile cannot grow without bound over months of use.
+app.commandLine.appendSwitch('disk-cache-size', String(DISK_CACHE_BYTES))
+app.commandLine.appendSwitch('media-cache-size', String(MEDIA_CACHE_BYTES))
+// Housekeeping of files this app owns (stale temp files, old logs, the credential file of the removed device sign-in).
+{
+  const cleaned = cleanUserData(userData)
+  if (cleaned.files > 0) console.info(`[maintenance] removed ${cleaned.files} stale file(s), ${(cleaned.bytes / 1024).toFixed(1)} KB`)
+}
 // No automation or debugging-port switches are ever passed (nor Blink "AutomationControlled" tweaks): Google's sign-in refuses browsers that look automated, and navigator.webdriver is already false by default.
 
 // Offline / disconnected integrations (Discord, scrobblers, lyrics, updates) must never surface as unhandled rejections.
@@ -76,6 +85,14 @@ async function bootstrap(): Promise<void> {
   stopCookies = enableCookiePersistence(ytmSession)
 
   registerAssetProtocol(userData, [session.defaultSession, ytmSession])
+
+  // Once startup is over: if the regenerable caches (HTTP, code, Service Worker storage) outgrew their budget, clear them.
+  // Cookies, local storage and settings are never touched, so you stay signed in.
+  setTimeout(() => {
+    void trimCachesIfOversized(userData, [session.defaultSession, ytmSession])
+      .then((r) => r.trimmed && console.info(`[maintenance] caches were ${(r.before / 1024 / 1024).toFixed(0)} MB: cleared`))
+      .catch(() => undefined)
+  }, 30_000).unref()
 
   // Deny every permission request except the few a music site legitimately needs.
   // `media` is special: the page must NEVER be able to open the microphone or camera (a request is always denied),

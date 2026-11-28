@@ -12,7 +12,7 @@ fixes applied in-tree, regression tests for each fix (`tests/security*.test.ts`,
 | Our React windows (titlebar, settings, mini-player, lyrics, palette) | Our code | Same sandbox settings, navigation/popups blocked, IPC accepted only from these windows' main frame |
 | Local API (`127.0.0.1:26538`) | Any process on the PC and any web page in the user's browser | Loopback bind, Host + Origin checks, optional bearer token, strict body validation |
 | `app-asset://` | Our UI + the YouTube page asking for images | One folder, one clean segment, image extensions only, no symlinks |
-| Update feed | GitHub Releases over https | `electron-updater` verifies the `latest.yml` SHA-512 of the installer |
+| Update feed | GitHub Releases over https | `electron-updater` verifies the `latest.yml` SHA-512 of the installer; nothing downloads until the user asks; the renderer never supplies a URL (see pass 6) |
 
 ## Results
 
@@ -62,7 +62,7 @@ New surface added by this release and how it is contained:
 
 - `npm audit`: 6 moderate, all `minimatch` inside `electron-builder` (build tooling only, never shipped). npm's only suggested fix
   is a downgrade to `electron-builder@25.1.0`, which is not a fix. Re-check when upstream moves.
-- Electron `45.5.0` (patch) is available; update with `npm update electron` and re-run `npm test`.
+- Electron `45.5.0` (patch) is available (the repo is on `45.4.1`); update with `npm update electron` and re-run `npm test`.
 
 ### Hardening pass 4 (Stream Deck pairing, shortcuts)
 
@@ -94,6 +94,84 @@ Checked, no change needed:
 | 31 | The control API's HTTP layer (Fastify) was a large dependency tree for ~15 loopback routes | design | Replaced by a small `node:http` layer with the same behaviour: 16 KB body cap (413), JSON only (415 / 400), exact-match routing (404), one error handler that never leaks internals, no CORS headers, request / header timeouts. Removes ~7 MB of third-party code (pino, ajv, find-my-way ...) from the shipped app. Covered by `tests/mini-http.test.ts` plus the existing API suites |
 | 32 | Lazily created windows (Settings, palette, popover, lyrics) stayed alive forever after one use | Info | Released 45 s after closing; they are recreated on demand. Less long-lived renderer surface |
 
+### Hardening pass 6 (in-app updates, full security / efficiency / storage audit)
+
+Scope: every window and view, every IPC channel, the local API, every timer and frame loop, everything the app writes under
+`%APPDATA%\YTM Desktop`, and the packaging config. Method: source review plus measuring a real, in-use profile (sizes below
+are from that profile). Regression tests: `tests/updater.test.ts`, `tests/maintenance.test.ts`, `tests/security-source.test.ts`.
+
+#### New surface: the in-app updater
+
+| Item | Control |
+| --- | --- |
+| Three new IPC channels (`updates:download`, `updates:install`, `updates:open-installer`) | They take **no arguments** and sit behind the same sender check as every other channel (our own main frame only). The URLs the updater opens are built in the main process by `shared/update.ts` from a version that passed a strict pattern (three numbers plus an optional pre-release tag, nothing else); anything else falls back to the releases page. A test feeds `1.0.5/../../evil` and expects the releases page |
+| Opening the installer in the browser | Only through `openExternalSafe` (https, no credentials); a test asserts the updater never references `shell.openExternal` |
+| `titlebar` / settings `openSettings(tab)` now takes a tab | Main accepts only ids that `resolveTabRequest` knows; anything else is ignored |
+| Portable build "latest version" check | One `net.fetch` of the fixed GitHub API URL, 10 s timeout, answer capped at 1 MB, parsed by `parseLatestRelease` (drafts / pre-releases / non-semver tags ignored). Release notes are reduced to plain text (tags and Markdown stripped, 1500 characters) and rendered as a text node |
+| Silent download | **Removed.** `autoDownload` was on: an update was fetched in the background and installed on quit without the user ever being told. Now nothing downloads until "Download & Install Update" is pressed (`autoDownload = false`, `autoInstallOnAppQuit = false`) |
+| Integrity | `latest.yml` SHA-512 is checked by `electron-updater`. The builds are **unsigned**, so no Authenticode check runs: `win.publisherName` must stay unset until signing exists (a test fails if it is added alone, because every update would then be rejected). If Windows, an antivirus or the hash check refuses an update, the status goes to `fallback` and the UI offers "Download latest installer" (the exact Setup / Portable asset) in the default browser. A SmartScreen warning on a hand-run installer is expected for an unsigned build and is explained in the panel |
+
+#### 1. Security checklist (verified, no change needed)
+
+| Check | Result |
+| --- | --- |
+| `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`, `webviewTag: false` | All three `webPreferences` blocks (the shared one for every UI view, the YouTube view, the sign-in window) set them; `tests/security-source.test.ts` fails if a view omits one or if `webSecurity: false`, `allowRunningInsecureContent`, `nodeIntegrationInSubFrames` or `eval` appear |
+| IPC validation | Every handler goes through `trusted()` (our `WebContents`, main frame, our origin); arguments are range / regex / allow-list checked (pass 1 and 3); the new channels take none |
+| `shell.openExternal` | One call site (`security/external.ts`), https only; enforced by a source scan |
+| Stream Deck API | Binds `127.0.0.1` only (the server refuses any other host), Host + Origin checks, bearer token required by default and compared in constant time, three public pairing routes |
+| Hard-coded secrets | A scan of `src/` and the plugin for secret-looking literals finds none; no Discord application id is shipped (the user pastes their own); secrets are DPAPI-encrypted on disk |
+| Permissions | Default session denies all; YouTube session allows `mediaKeySystem`, `fullscreen`, `clipboard-sanitized-write`; microphone / camera requests are always denied |
+| Spawned processes / remote code | None (`child_process`, `eval`, remote debugging, protocol handlers are all asserted absent by tests) |
+| Dependencies | `npm audit --omit=dev`: **0 vulnerabilities** (production dependencies are `electron-updater` and `ws`). Full `npm audit`: 6 moderate, all `minimatch` inside `electron-builder` (build tooling, never shipped) |
+
+#### 2. Findings and fixes
+
+| # | Finding | Severity | Fix |
+| --- | --- | --- | --- |
+| 33 | **A stale credential file stayed on disk.** `device-auth.bin` (a DPAPI blob of the OAuth device-flow token) was written by builds before 1.0.1; the feature was removed but nothing ever deleted the file, and it is still present in real profiles | Medium | `cleanUserData` removes it (and its `.tmp`) on every start |
+| 34 | Updates were downloaded silently in the background | Low | See "New surface" above: the user decides |
+| 35 | The Chromium HTTP cache and media cache had no limit set. A real profile held 22.6 MB cache + 16.8 MB code cache + 17.6 MB Service Worker storage + 5.6 MB GPU cache after four days; Chromium's own default can reach hundreds of MB | Medium (storage) | `disk-cache-size` = 128 MB and `media-cache-size` = 32 MB, set before `ready`. Once at startup + 30 s, if the regenerable caches (HTTP, code, GPU / shader, Service Worker CacheStorage / ScriptCache) exceed 320 MB they are cleared through the sessions. Cookies, local storage, IndexedDB and settings are never touched (a test pins the exact `clearStorageData` argument) |
+| 36 | Interrupted atomic writes (`settings.json.tmp`, `lyrics-cache/*.json.tmp`) were never cleaned up | Low | `.tmp` files older than 1 hour in `userData`, `lyrics-cache` and `backgrounds` are removed at start (a write in progress is younger than that) |
+| 37 | Old log files were never removed | Low | `*.log` / `*.log.old` older than 14 days in `userData` and `userData/logs` are removed. The app writes no log files itself; this covers a Chromium `--enable-logging` run or a crash handler. Chromium's own database folders are never entered |
+| 38 | Lyrics cache was capped by entry count only (2000 files), with no age limit | Low (storage) | Also capped at 30 MB and 180 days, applied when the cache opens (app start); newest entries win |
+| 39 | Background images: up to 12 files of up to 25 MB each = 300 MB worst case, and pruning ran only when a new image was chosen | Low (storage) | Total capped at 100 MB (oldest first, the active image is always kept) and pruned at every start |
+| 40 | The lyrics-view visualizer redrew its canvas 60 times a second forever, also while paused with all bars at zero | Low (CPU / GPU) | Demand driven: a frame is scheduled only while bars are moving; when frames stop for 400 ms the bars fall and the loop ends |
+| 41 | Packaging still shipped TypeScript sources, `.bin` shims and dev leftovers of dependencies | Info (size) | Excluded in `electron-builder.yml` (`*.{ts,tsx,mts,cts,flow}`, `node_modules/.bin`, editor / CI files, benchmark folders). The shipped `out/` is 1.1 MB with **no sourcemaps** (verified after `npm run build`) |
+
+#### 3. CPU and RAM (verified, no change needed)
+
+Every timer in the app, and why it is cheap:
+
+| Timer | Where | Cost control |
+| --- | --- | --- |
+| 5 s heartbeat | player-bar bridge | skipped while the tab is hidden; one `querySelector` once mounted |
+| 1 s slow tick | lyrics page bridge | skipped while hidden; frame loop is demand driven, no permanent `requestAnimationFrame` (pinned by `tests/idle-cost.test.ts`) |
+| 5 s tag pass | theme bridge | skipped while hidden |
+| 1.5 s re-hook, 4 s dismiss check, 30 s activity ping | player / polish bridges | one selector each; the dismiss check must run in the background (it exists for background listening) |
+| 5 s save | now-playing persistence | writes only when the state changed (nothing while paused) |
+| 30 s / 15 s | Other Devices | only while the window is visible and this PC is idle (`shouldPoll`) |
+| 60 s | Discord presence | only while playing |
+| 15 s ping | Stream Deck WebSocket | only while the API runs |
+| 250 ms | sleep timer | only while a timer is armed |
+| 1.5 s | pairing watch | only while a pairing is pending |
+| 5 s / 1 s clocks | Settings page | only while that window exists (released 45 s after closing) |
+
+Throttling follows playback (`setBackgroundThrottling(!playing)` on the YouTube view), lazily created windows are destroyed
+45 s after closing, and no global switch disables renderer backgrounding. Chromium switches in use: `autoplay-policy`, the
+media-key feature flag, and now the two cache limits; none raises memory use.
+
+#### 4. Disk footprint of `%APPDATA%\YTM Desktop`
+
+| What | Bound |
+| --- | --- |
+| `settings.json`, `window-state.json`, `last-played.json`, `lyrics-offsets.json` | A few KB; `lyrics-offsets.json` only holds offsets the user set by hand |
+| `lyrics-cache/` | 2000 files, 30 MB, 180 days |
+| `backgrounds/` | 12 files, 100 MB |
+| Chromium HTTP / media cache | 128 MB / 32 MB hard caps |
+| Code / GPU / shader / Service Worker caches | Cleared when the regenerable total passes 320 MB |
+| Cookies, local storage, IndexedDB | Left alone (they are the sign-in); *Settings > Account > Clear cache* and *Sign out* remain the manual tools |
+| Uninstall | `deleteAppDataOnUninstall: false` is deliberate (reinstalling keeps the sign-in and settings); the folder can be deleted by hand |
+
 ### Reviewed after the v0.2 features were added
 
 | Feature | Risk considered | Control |
@@ -106,7 +184,7 @@ Checked, no change needed:
 | Command palette | Arbitrary command execution from a renderer | Commands are an allow-list registered in main; the renderer can only send an id (regex-checked); unknown ids ignored |
 | Settings import | Malicious file | ≤1 MB, strict schema: known plugins and keys only, exact value types, string caps; `__proto__` inert; token / image / launch-at-login never imported; user confirmation required |
 | Discord RPC | Local IPC | Talks only to Discord's local named pipe; frame decoder rejects oversized/invalid headers; presence strings and URLs sanitized; off by default |
-| Auto-update | Downgrade / tampering | `electron-updater` verifies the installer hash from `latest.yml` (https, GitHub); portable and dev builds never update |
+| Auto-update | Downgrade / tampering | `electron-updater` verifies the installer hash from `latest.yml` (https, GitHub); `allowDowngrade` and `allowPrerelease` off; versions are validated as plain semver before they reach any URL; portable builds never replace themselves (they open the new exe's download page), dev runs do nothing |
 | Global shortcuts | Hotkey hijacking text input | The `L` key is ignored while a text field in the YouTube page is focused (reported by the preload) |
 
 ### Sign-in (Google web sign-in window + cookie import)
@@ -142,8 +220,8 @@ Checked, no change needed:
 
 ### Residual risks (accepted, documented)
 
-- **Other local processes** can call the API when no token is set (default, by design for easy setup). Turn on the
-  bearer token in Settings if you share the PC with untrusted software.
+- **Other local processes** can call the API only if the user switches "Require bearer token" off (it is on by default
+  since pass 3; the token is generated automatically and handed to the Stream Deck through the pairing prompt).
 - **Unsigned builds**: Windows SmartScreen warns, and the installer's authenticity rests on `SHA256SUMS.txt` from the
   release. Add `CSC_LINK`/`CSC_KEY_PASSWORD` secrets to sign (workflow is ready).
 - **`npm audit`: 6 moderate** findings remain, all `minimatch` (ReDoS on pattern strings) inside `electron-builder`.

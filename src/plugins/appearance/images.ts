@@ -24,3 +24,5 @@ export const EXTENSION_FOR: Record<Exclude<SniffedImage, null>, string> = {
 
 export const MAX_BACKGROUND_BYTES = 25 * 1024 * 1024
 export const MAX_STORED_BACKGROUNDS = 12
+/** Stored backgrounds together may not exceed this (12 files of up to 25 MB would be 300 MB). The active one is always kept. */
+export const MAX_BACKGROUNDS_TOTAL_BYTES = 100 * 1024 * 1024
