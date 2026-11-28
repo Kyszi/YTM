@@ -83,6 +83,71 @@ describe('player-bar cluster mounts however slowly the page arrives', () => {
   })
 })
 
+describe('player-bar dead space is inert', () => {
+  const BAR = `
+    <div id="page"></div>
+    <ytmusic-player-bar>
+      <div class="left-controls"><span class="time-info">0:00 / 3:00</span><button class="next-button">next</button></div>
+      <div class="middle-controls"><div class="thumbnail-image-wrapper"><img></div><div class="content-info-wrapper"><span class="title">Song</span></div></div>
+      <div id="progress-bar"><div class="knob"></div></div>
+      <div class="right-controls"><div class="right-controls-buttons"></div><div id="volume-slider"><div class="knob"></div></div></div>
+    </ytmusic-player-bar>`
+  let reached: string[]
+  const spy = (e: Event): void => void reached.push(e.type)
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    delete (window as unknown as Record<string, unknown>)['__ytmdBar']
+    document.body.innerHTML = BAR
+    reached = []
+    // stands in for YouTube Music's own handlers on the bar and for the scrolling page behind it
+    document.querySelector('ytmusic-player-bar')!.addEventListener('click', spy)
+    inject()
+  })
+  afterEach(() => {
+    ;(window as unknown as { __ytmdBar?: { destroy(): void } }).__ytmdBar?.destroy()
+    vi.useRealTimers()
+  })
+
+  const click = (selector: string): boolean => document.querySelector(selector)!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, composed: true }))
+  const wheel = (selector: string): boolean => document.querySelector(selector)!.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, composed: true, deltaY: 120 }))
+
+  it('swallows clicks on blank space before the page can open or toggle anything', () => {
+    click('.left-controls')
+    click('.time-info')
+    click('.middle-controls')
+    click('ytmusic-player-bar')
+    expect(reached).toEqual([])
+  })
+
+  it('leaves buttons, the title, artwork, the scrubber and volume working', () => {
+    click('.next-button')
+    click('.title')
+    click('.thumbnail-image-wrapper img')
+    click('#progress-bar .knob')
+    click('#volume-slider .knob')
+    expect(reached).toEqual(['click', 'click', 'click', 'click', 'click'])
+  })
+
+  it('does not touch clicks outside the bar', () => {
+    document.getElementById('page')!.addEventListener('click', spy)
+    click('#page')
+    expect(reached).toEqual(['click'])
+  })
+
+  it('cancels wheel scrolling over blank space, but not over the volume slider or the page', () => {
+    expect(wheel('.middle-controls')).toBe(false) // preventDefault was called: nothing scrolls behind the bar
+    expect(wheel('#volume-slider .knob')).toBe(true)
+    expect(wheel('#page')).toBe(true)
+  })
+
+  it('is removed again on destroy', () => {
+    ;(window as unknown as { __ytmdBar: { destroy(): void } }).__ytmdBar.destroy()
+    click('.left-controls')
+    expect(reached).toEqual(['click'])
+  })
+})
+
 describe('audio output: remembered device, graceful fallback', () => {
   type Dev = { kind: string; deviceId: string; label: string }
   let devices: Dev[]

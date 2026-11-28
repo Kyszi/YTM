@@ -232,8 +232,8 @@ export function hintRemote(s: RemoteState): string {
       return 'The newest entry in your history is what this PC played (or one you dismissed). Play something on your phone for about 30 seconds, then press Check now.'
     case 'elsewhere':
       return s.probablyPlaying
-        ? 'It just showed up in your listening history. Press Continue on this PC to pick it up here.'
-        : 'It was already in your listening history, so it may not be playing now. You can still continue it here.'
+        ? 'It just showed up in your listening history. Press Continue on this PC to pick it up here (this starts it on the PC; it cannot pause or skip on your phone).'
+        : 'It was already in your listening history, so it may not be playing now. You can still continue it here (this cannot control your phone).'
   }
 }
 

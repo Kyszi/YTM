@@ -270,7 +270,11 @@ function StatusLine({ plugin }: { plugin: PluginInfo }): React.JSX.Element | nul
       <div className={`rounded-lg px-3 py-2 ${LINE_TONE[tone]}`}>
         <div className="text-fg">{state}</div>
         {hint && <div className="mt-0.5 text-[11px]">{hint}</div>}
-        {checkedAt > 0 && <div className="mt-0.5 text-[11px] opacity-80">Last checked {agoText(checkedAt, now)}</div>}
+        {checkedAt > 0 && (
+          <div className="mt-0.5 text-[11px] opacity-80">
+            Last checked {new Date(checkedAt).toLocaleTimeString()} ({agoText(checkedAt, now)})
+          </div>
+        )}
       </div>
       {canContinue && (
         <div className="flex gap-2">

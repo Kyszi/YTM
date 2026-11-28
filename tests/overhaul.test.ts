@@ -139,8 +139,16 @@ describe('page helpers shipped into YouTube Music', () => {
     const css = ENHANCEMENTS_CSS.replace(/\/\*[\s\S]*?\*\//g, '')
     const preludes = [...css.matchAll(/([^{}]+)\{/g)].map((m) => m[1].trim()).filter((s) => !s.startsWith('@'))
     for (const prelude of preludes) {
-      for (const part of prelude.split(',').map((p) => p.trim())) expect(part, part).toMatch(/^(\.ytmd-|#ytmd-|html\[data-ytmd-bar="docked"\] #ytmd-status)/)
+      for (const part of prelude.split(',').map((p) => p.trim())) expect(part, part).toMatch(/^(\.ytmd-|#ytmd-|html\[data-ytmd-bar="docked"\] #ytmd-status|ytmusic-player-bar$)/)
     }
+  })
+
+  it('the only YouTube element the enhancement CSS touches is the bar container, and only for hit-testing and scroll containment', () => {
+    const css = ENHANCEMENTS_CSS.replace(/\/\*[\s\S]*?\*\//g, '')
+    const rule = /(?:^|\})\s*ytmusic-player-bar\s*\{([^}]*)\}/.exec(css)
+    expect(rule).not.toBeNull()
+    const props = rule![1].split(';').map((d) => d.split(':')[0].trim()).filter(Boolean)
+    expect(props.sort()).toEqual(['overscroll-behavior', 'pointer-events'])
   })
 
   it('only whitelisted page actions are accepted', () => {

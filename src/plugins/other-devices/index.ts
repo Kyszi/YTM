@@ -19,7 +19,7 @@ export const otherDevicesPlugin: PluginDefinition = {
   id: 'other-devices',
   name: 'Other Devices (phone)',
   description:
-    'Shows what you last played on another device, such as your phone, and lets you continue it here. YouTube Music has no live "playing on another device" signal, so this reads your account\'s listening history while this PC is idle and the window is open (about one small request every 30 s and when you come back to the window; nothing while playing, minimized or in the tray).',
+    'Detects the last track you played on your phone (or any other device) so you can resume it on this PC with one click, from the player bar chip ("Played on phone: … — Click to play here") or from here. This is not a remote control: YouTube Music has no live "Connect"-style API, so it cannot pause, skip or mirror playback on your phone. It reads your account\'s listening history while this PC is idle or paused and the window is open (about one small request every 30 s and when you come back to the window; nothing while playing here, minimized or in the tray). The result of the last check is shown below.',
   defaultEnabled: true,
   defaults: {},
   fields: [{ type: 'action', key: 'check', label: 'Check now', actionId: 'check' }],

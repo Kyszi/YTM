@@ -1,5 +1,10 @@
 /** Styles for the player-bar enhancements; scoped to the elements the bridge creates. */
 export const ENHANCEMENTS_CSS = /* css */ `
+/* ---- the whole bar is one solid surface: it takes every pointer event itself (nothing falls through to the page behind
+   it) and never chains scrolling to it. The page script (enhancements/inject.ts) additionally swallows clicks, wheel
+   turns and drags that land on blank space. This is the one rule here that targets YouTube's own element. */
+ytmusic-player-bar { pointer-events: auto !important; overscroll-behavior: contain; }
+
 /* ---- quick-button cluster: one row, one icon size (20px glyph in a 36px target), one gap */
 .ytmd-bar-actions { display: inline-flex; align-items: center; flex: none; gap: 2px; height: 40px; margin-right: 6px; }
 .ytmd-bar-btn {
@@ -28,7 +33,7 @@ export const ENHANCEMENTS_CSS = /* css */ `
 }
 #ytmd-status .ytmd-status-dot { width: 7px; height: 7px; border-radius: 50%; background: #6b6b75; transition: background .2s ease, box-shadow .2s ease; }
 #ytmd-status.playing { color: #fff; border-color: rgba(255,255,255,.2); }
-#ytmd-status.elsewhere { cursor: pointer; max-width: 230px; color: #fff; border-color: rgba(245,185,66,.45); }
+#ytmd-status.elsewhere { cursor: pointer; max-width: 340px; color: #fff; border-color: rgba(245,185,66,.45); }
 #ytmd-status.elsewhere:hover { background: rgba(245,185,66,.12); }
 #ytmd-status.elsewhere .ytmd-status-dot { background: #f5b942; box-shadow: 0 0 8px rgba(245,185,66,.55); }
 #ytmd-status .ytmd-status-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }

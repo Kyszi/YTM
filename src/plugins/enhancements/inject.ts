@@ -109,6 +109,45 @@ export function playerBarBridge(describe: (codecs: string) => string): void {
     })
   }
 
+  /**
+   * Dead space on the bar must be inert. YouTube Music's own bar toggles the player page when any non-interactive part of
+   * it is tapped, and wheel / drag gestures over it chain through to the page scrolling behind it. Capture-phase guards
+   * on the document swallow exactly those, and let everything interactive (buttons, the scrubber, volume, the title,
+   * artist links, artwork and our own cluster) through untouched.
+   */
+  const INTERACTIVE =
+    'button, a[href], input, select, textarea, [role="button"], [role="slider"], [role="menu"], [role="menuitem"], [role="listbox"], [role="option"], ' +
+    'tp-yt-paper-icon-button, tp-yt-paper-slider, tp-yt-paper-button, yt-icon-button, ytmusic-menu-renderer, ytmusic-like-button-renderer, ' +
+    'ytmusic-play-pause-button-renderer, #progress-bar, #volume-slider, #expand-volume-slider, .title, .byline, .subtitle, ' +
+    '.thumbnail-image-wrapper, #thumbnail, #song-image, .ytmd-bar-actions, #ytmd-status'
+  const inDeadSpace = (e: Event): boolean => {
+    const path = typeof e.composedPath === 'function' ? e.composedPath() : []
+    let inBar = false
+    for (const node of path) {
+      const el = node as any
+      if (!el || el.nodeType !== 1) continue
+      if (typeof el.matches === 'function' && el.matches(INTERACTIVE)) return false
+      if (el.localName === 'ytmusic-player-bar') inBar = true
+    }
+    return inBar
+  }
+  const onBarClick = (e: Event): void => {
+    if (!inDeadSpace(e)) return
+    e.stopImmediatePropagation() // before the page's own handler can open or toggle the player page
+    e.preventDefault()
+  }
+  const onBarWheel = (e: Event): void => {
+    if (inDeadSpace(e) && e.cancelable) e.preventDefault() // the bar never scrolls what is behind it
+  }
+  const onBarDrag = (e: Event): void => {
+    if (inDeadSpace(e)) e.preventDefault() // no text selection / drag ghost from the bar's blank space
+  }
+  doc.addEventListener('click', onBarClick, true)
+  doc.addEventListener('dblclick', onBarClick, true)
+  doc.addEventListener('wheel', onBarWheel, { capture: true, passive: false })
+  doc.addEventListener('mousedown', onBarDrag, true)
+  doc.addEventListener('dragstart', onBarDrag, true)
+
   let lastQuality = 0
   const update = (): void => {
     mount()
@@ -120,8 +159,10 @@ export function playerBarBridge(describe: (codecs: string) => string): void {
       pill.classList.toggle('elsewhere', elsewhere)
       if (elsewhere && remote) {
         // textContent only: the title came from the page's own data, never markup.
-        label.textContent = 'Other device: ' + remote.title
-        pill.title = (remote.playing ? 'Probably playing' : 'Last played') + ' on another device: ' + remote.title + (remote.artist ? ' - ' + remote.artist : '') + '. Click to continue here.'
+        label.textContent = (remote.playing ? 'Playing on phone: ' : 'Played on phone: ') + remote.title + ' — Click to play here'
+        pill.title =
+          (remote.playing ? 'Probably playing' : 'Last played') + ' on another device (e.g. your phone): ' + remote.title + (remote.artist ? ' - ' + remote.artist : '') +
+          '. Click to play it here. (This only resumes it on this PC; it cannot pause or skip on your phone.)'
       } else {
         label.textContent = playing ? 'This PC: playing' : video && video.currentSrc ? 'This PC: paused' : 'This PC: idle'
         pill.title = playing ? 'Playing on this PC' : video && video.currentSrc ? 'Paused on this PC' : 'Nothing playing on this PC'
@@ -255,6 +296,11 @@ export function playerBarBridge(describe: (codecs: string) => string): void {
       if (hookedVideo) for (const name of MEDIA_EVENTS) hookedVideo.removeEventListener(name, onMedia)
       if (retryTimer) w.clearTimeout(retryTimer)
       if (scheduled) w.clearTimeout(scheduled)
+      doc.removeEventListener('click', onBarClick, true)
+      doc.removeEventListener('dblclick', onBarClick, true)
+      doc.removeEventListener('wheel', onBarWheel, true)
+      doc.removeEventListener('mousedown', onBarDrag, true)
+      doc.removeEventListener('dragstart', onBarDrag, true)
       doc.removeEventListener('yt-navigate-finish', onNavigate)
       doc.removeEventListener('visibilitychange', onVisible)
       w.removeEventListener('focus', onNavigate)

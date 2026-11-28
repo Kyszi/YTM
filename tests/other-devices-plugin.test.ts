@@ -139,6 +139,27 @@ describe('Other Devices plugin', () => {
     t.dispose()
   })
 
+  it('while this PC is paused, the newest history entry from the phone becomes a one-click "play here" notice', async () => {
+    const t = await start()
+    t.store.update({ videoId: 'localvideo01', hasTrack: true, isPlaying: true }) // played here ...
+    t.store.update({ isPlaying: false }) // ... then paused ("This PC: paused")
+    t.setAnswer({ status: 200, loggedIn: true, body: JSON.stringify(history(['phonetrack01', 'From my phone', 'Phone Artist'], ['localvideo01', 'Local', 'L'])) })
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(String(t.status()['state'])).toBe('Last played on another device: From my phone - Phone Artist')
+    expect(t.status()['canContinue']).toBe(true)
+    expect(String(t.status()['hint'])).toMatch(/cannot (pause or skip|control) .*phone/)
+    expect(Number(t.status()['checkedAt'])).toBeGreaterThan(0)
+    expect(lastRemote()).toContain('"title":"From my phone"')
+    await t.registered.get('remote:continue')!()
+    expect(t.executed.find((c) => c.includes('watchEndpoint'))).toContain('"videoId":"phonetrack01"')
+    t.dispose()
+  })
+
+  it('states that it only resumes tracks here and cannot control the phone', () => {
+    expect(otherDevicesPlugin.description).toMatch(/not a remote control/)
+    expect(otherDevicesPlugin.description).toMatch(/cannot pause, skip/)
+  })
+
   it('does not look while this PC is playing, or while the window is minimized or hidden to the tray', async () => {
     const t = await start()
     await vi.advanceTimersByTimeAsync(20_000)
