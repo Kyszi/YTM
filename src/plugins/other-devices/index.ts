@@ -1,21 +1,25 @@
 import { ipcMain } from 'electron'
 import { execInPage, whenYtmReady } from '../../main/page-injector'
 import { IPC } from '../../shared/constants'
-import { RemoteTracker, describeRemote, parseHistory, shouldPoll } from '../../shared/history'
+import { RemoteTracker, describeRemote, hintRemote, parseHistory, shouldPoll, toneRemote } from '../../shared/history'
 import type { RemoteState } from '../../shared/history'
 import { navigateScript, watchEndpoint } from '../../shared/palette'
 import { parsePageAction } from '../enhancements/actions'
 import type { PluginDefinition } from '../types'
 import { fetchHistory } from './inject'
+import type { HistoryProbe } from './inject'
 
 const POLL_INTERVAL_MS = 30_000
 const CHECK_EVERY_MS = 15_000
+/** Coming back to the window refreshes at once, but never more often than this. */
+const FOCUS_REFRESH_MS = 8_000
+const AUTH_COOKIES = ['SAPISID', '__Secure-1PAPISID', '__Secure-3PAPISID']
 
 export const otherDevicesPlugin: PluginDefinition = {
   id: 'other-devices',
   name: 'Other Devices (phone)',
   description:
-    'Shows what you last played on another device, such as your phone, and lets you continue it here. YouTube Music has no live "playing on another device" signal, so this reads your account\'s listening history while this PC is idle and the window is open (about one small request every 30 s; nothing while playing, minimized or in the tray).',
+    'Shows what you last played on another device, such as your phone, and lets you continue it here. YouTube Music has no live "playing on another device" signal, so this reads your account\'s listening history while this PC is idle and the window is open (about one small request every 30 s and when you come back to the window; nothing while playing, minimized or in the tray).',
   defaultEnabled: true,
   defaults: {},
   fields: [{ type: 'action', key: 'check', label: 'Check now', actionId: 'check' }],
@@ -31,7 +35,15 @@ export const otherDevicesPlugin: PluginDefinition = {
 
     const publish = (next: RemoteState): void => {
       state = next
-      ctx.setStatus({ state: describeRemote(next), ...(next.status === 'error' ? { error: describeRemote(next) } : {}) })
+      const hint = hintRemote(next)
+      ctx.setStatus({
+        state: describeRemote(next),
+        tone: toneRemote(next),
+        canContinue: next.status === 'elsewhere' && !!next.item,
+        ...(hint ? { hint } : {}),
+        ...(next.checkedAt ? { checkedAt: next.checkedAt } : {}),
+        ...(next.status === 'error' ? { error: describeRemote(next) } : {})
+      })
       // The status chip in the player bar shows it (text only; the page draws it with textContent).
       const wc = windows.ytmContents()
       if (wc && !wc.isDestroyed()) {
@@ -62,21 +74,47 @@ export const otherDevicesPlugin: PluginDefinition = {
       publish({ status: 'idle', checkedAt: Date.now() })
     }
 
+    /**
+     * The sign-in cookies the web client hashes into its Authorization header. The page can read most of them itself;
+     * the session store is asked as well, so cookies it cannot see (imported / HttpOnly) still authenticate the request.
+     */
+    const authCookies = async (wc: Electron.WebContents): Promise<Record<string, string>> => {
+      const out: Record<string, string> = {}
+      try {
+        const list = (await wc.session?.cookies?.get({ url: 'https://music.youtube.com' })) ?? []
+        for (const c of list) if (AUTH_COOKIES.includes(c.name) && c.value && c.value.length <= 200) out[c.name] = c.value
+      } catch {
+        // the page's own document.cookie is still tried
+      }
+      return out
+    }
+
     /** One check. Never throws: a failure is shown in Settings instead of being swallowed. */
-    const poll = async (): Promise<void> => {
+    const poll = async (manual = false): Promise<void> => {
       const wc = windows.ytmContents()
-      if (polling || !wc || wc.isDestroyed()) return
+      if (polling) return
+      if (manual) ctx.setStatus({ state: 'Checking…', tone: 'info', canContinue: false })
+      if (!wc || wc.isDestroyed()) return publish({ status: 'error', message: 'the YouTube Music view is not open yet', checkedAt: Date.now() })
       polling = true
       lastPollAt = Date.now()
       try {
-        const result = (await wc.executeJavaScript(`(${fetchHistory.toString()})()`, true)) as { status?: unknown; loggedIn?: unknown; body?: unknown }
+        const cookies = await authCookies(wc)
+        const result = (await wc.executeJavaScript(`(${fetchHistory.toString()})(${JSON.stringify(cookies)})`, true)) as Partial<HistoryProbe>
+        if (result?.notReady === true) {
+          lastPollAt = Date.now() - POLL_INTERVAL_MS + 6_000 // the page is just starting: look again shortly, not in 30 s
+          return publish({ status: 'error', message: 'YouTube Music is still loading', checkedAt: Date.now() })
+        }
         if (result?.loggedIn !== true) return publish({ status: 'signed-out', checkedAt: Date.now() })
-        if (result.status === 401 || result.status === 403) return publish({ status: 'error', message: `YouTube refused the request (${result.status}); sign in again`, checkedAt: Date.now() })
+        if (result.status === 401 || result.status === 403) {
+          const why = result.authed === false ? 'YouTube Music has no readable sign-in cookie; sign in again' : `YouTube refused the request (${result.status}); sign in again`
+          return publish({ status: 'error', message: why, checkedAt: Date.now() })
+        }
         if (typeof result.status !== 'number' || result.status < 200 || result.status >= 300 || typeof result.body !== 'string' || result.body === '') {
           return publish({ status: 'error', message: `unexpected answer (${String(result.status)})`, checkedAt: Date.now() })
         }
         const items = parseHistory(JSON.parse(result.body))
-        publish(tracker.ingest(items, Date.now()))
+        // Nothing parsed at all is not "nothing new": say why (paused / cleared history) instead of looking idle.
+        publish(items.length === 0 ? { status: 'empty', checkedAt: Date.now() } : tracker.ingest(items, Date.now()))
       } catch (err) {
         ctx.log('history check failed', err instanceof Error ? err.message : err)
         publish({ status: 'error', message: err instanceof Error ? err.message.slice(0, 120) : 'failed', checkedAt: Date.now() })
@@ -98,13 +136,25 @@ export const otherDevicesPlugin: PluginDefinition = {
       lastPollAt = Date.now() - POLL_INTERVAL_MS + 4_000 // first look a few seconds after the page is up
     })
 
-    // A slow check of "should I look now?"; the look itself is one small request.
-    const timer = setInterval(() => {
+    const lookIfDue = (intervalMs: number): void => {
       const win = windows.mainWindow
       const visible = !!win && !win.isDestroyed() && win.isVisible() && !win.isMinimized()
-      if (shouldPoll({ enabled: true, windowVisible: visible, localPlaying: store.getState().isPlaying, pageReady, now: Date.now(), lastPollAt, intervalMs: POLL_INTERVAL_MS })) void poll()
-    }, CHECK_EVERY_MS)
+      if (shouldPoll({ enabled: true, windowVisible: visible, localPlaying: store.getState().isPlaying, pageReady, now: Date.now(), lastPollAt, intervalMs })) void poll()
+    }
+
+    // A slow check of "should I look now?"; the look itself is one small request.
+    const timer = setInterval(() => lookIfDue(POLL_INTERVAL_MS), CHECK_EVERY_MS)
     timer.unref()
+
+    // Coming back to the window (restored from the tray or the taskbar, or just focused) refreshes right away.
+    const watchedWindow = windows.mainWindow
+    const onBack = (): void => lookIfDue(FOCUS_REFRESH_MS)
+    const listening = !!watchedWindow && typeof watchedWindow.on === 'function'
+    if (listening) {
+      watchedWindow.on('show', onBack)
+      watchedWindow.on('restore', onBack)
+      watchedWindow.on('focus', onBack)
+    }
 
     // The chip in the player bar asks to continue / dismiss through the whitelisted action channel.
     const onAction = (event: Electron.IpcMainEvent, value: unknown): void => {
@@ -116,13 +166,22 @@ export const otherDevicesPlugin: PluginDefinition = {
     ipcMain.on(IPC.ytmAction, onAction)
 
     ctx.onAction(async (actionId) => {
-      if (actionId === 'check') await poll()
+      if (actionId === 'check') await poll(true)
+      else if (actionId === 'continue') {
+        if (state.status !== 'elsewhere') await poll(true)
+        if (state.status === 'elsewhere') await continueHere()
+      } else if (actionId === 'dismiss') dismiss()
     })
-    ctx.registerCommands([{ id: 'remote:check', group: 'Other devices', title: 'Check what is playing on other devices', keywords: 'phone refresh history', run: () => poll() }])
+    ctx.registerCommands([{ id: 'remote:check', group: 'Other devices', title: 'Check what is playing on other devices', keywords: 'phone refresh history', run: () => poll(true) }])
 
-    ctx.setStatus({ state: describeRemote(state) })
+    ctx.setStatus({ state: 'Waiting for YouTube Music to load…', tone: 'info', canContinue: false })
     return () => {
       clearInterval(timer)
+      if (listening && !watchedWindow.isDestroyed()) {
+        watchedWindow.removeListener('show', onBack)
+        watchedWindow.removeListener('restore', onBack)
+        watchedWindow.removeListener('focus', onBack)
+      }
       stopReady()
       unregister?.()
       ipcMain.removeListener(IPC.ytmAction, onAction)

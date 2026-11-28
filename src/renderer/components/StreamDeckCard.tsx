@@ -33,6 +33,7 @@ export function StreamDeckCard({ plugin }: { plugin: PluginInfo }): React.JSX.El
   const [confirming, setConfirming] = useState(false)
   const [shown, setShown] = useState<string | null>(null) // the real token, only after pressing Show
   const [copied, setCopied] = useState(false)
+  const [downloadNote, setDownloadNote] = useState('')
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(t)
@@ -67,8 +68,8 @@ export function StreamDeckCard({ plugin }: { plugin: PluginInfo }): React.JSX.El
         <div className="space-y-3 border-t border-line p-4">
           <ol className="list-inside list-decimal space-y-1 text-muted">
             <li>
-              Install the <span className="text-fg">YTM Desktop</span> plugin in the Elgato Stream Deck app
-              <span className="text-[11px]"> (file: com.ytmdesktop.streamdeck.streamDeckPlugin)</span>.
+              Press <span className="text-fg">Download Stream Deck Plugin</span> and double-click the file to install the <span className="text-fg">YTM Desktop</span> plugin in the Elgato Stream Deck app
+              <span className="text-[11px]"> (com.ytmdesktop.streamdeck.streamDeckPlugin)</span>.
             </li>
             <li>
               Press <span className="text-fg">Connect Stream Deck</span> here. The plugin pairs by itself within a few seconds. No token to copy.
@@ -79,6 +80,15 @@ export function StreamDeckCard({ plugin }: { plugin: PluginInfo }): React.JSX.El
           </ol>
 
           <div className="flex flex-wrap items-center gap-2">
+            <Btn
+              onClick={() => {
+                setDownloadNote('Opening the download in your browser… double-click the file when it finishes.')
+                void window.ytmd.plugins.runAction(plugin.id, 'download-plugin').catch(() => setDownloadNote('Could not open the browser. Get it from github.com/Kyszi/YTM/releases/latest.'))
+              }}
+              title="Downloads com.ytmdesktop.streamdeck.streamDeckPlugin from the latest GitHub release"
+            >
+              Download Stream Deck Plugin
+            </Btn>
             <Btn active={armed} onClick={() => void window.ytmd.plugins.runAction(plugin.id, 'connect')} title="Lets the Stream Deck plugin pair for the next 2 minutes without a second prompt">
               {armed ? 'Waiting for Stream Deck…' : 'Connect Stream Deck'}
             </Btn>
@@ -102,6 +112,11 @@ export function StreamDeckCard({ plugin }: { plugin: PluginInfo }): React.JSX.El
               </Btn>
             )}
           </div>
+          {downloadNote && (
+            <p role="status" className="text-[12px] text-muted">
+              {downloadNote}
+            </p>
+          )}
           {typeof plugin.status['address'] === 'string' && <p className="text-[11px] text-muted">Listening on {String(plugin.status['address'])} (this PC only).</p>}
 
           <details className="group rounded-lg border border-line">

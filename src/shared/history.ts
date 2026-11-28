@@ -123,7 +123,7 @@ export function parseHistory(response: unknown, limit = 20): HistoryItem[] {
 
 // ------------------------------------------------------------------------------------------ state
 
-export type RemoteStatus = 'off' | 'signed-out' | 'idle' | 'elsewhere' | 'error'
+export type RemoteStatus = 'off' | 'signed-out' | 'idle' | 'empty' | 'elsewhere' | 'error'
 
 export interface RemoteState {
   status: RemoteStatus
@@ -208,9 +208,46 @@ export function describeRemote(s: RemoteState): string {
       return s.message ? `Could not check: ${s.message}` : 'Could not check'
     case 'idle':
       return 'Nothing new on other devices'
+    case 'empty':
+      return 'YouTube Music returned no listening history'
     case 'elsewhere': {
       const what = s.item ? `${s.item.title}${s.item.artist ? ' - ' + s.item.artist : ''}` : ''
       return `${s.probablyPlaying ? 'Probably playing' : 'Last played'} on another device: ${what}`
     }
+  }
+}
+
+/** The "why" and "what now" under the one-line state: shown in Settings so an empty result is never a mystery. */
+export function hintRemote(s: RemoteState): string {
+  switch (s.status) {
+    case 'off':
+      return ''
+    case 'signed-out':
+      return 'Sign in under Settings > Account, Backup & Diagnostics, then press Check now.'
+    case 'error':
+      return 'It retries by itself, or press Check now. If it keeps failing, sign out and back in.'
+    case 'empty':
+      return 'This happens when watch history is paused or cleared for your Google account (myactivity.google.com > YouTube History), or when nothing was played recently. Play something on your phone for about 30 seconds, then press Check now.'
+    case 'idle':
+      return 'The newest entry in your history is what this PC played (or one you dismissed). Play something on your phone for about 30 seconds, then press Check now.'
+    case 'elsewhere':
+      return s.probablyPlaying
+        ? 'It just showed up in your listening history. Press Continue on this PC to pick it up here.'
+        : 'It was already in your listening history, so it may not be playing now. You can still continue it here.'
+  }
+}
+
+/** Colour of the status line in Settings. */
+export function toneRemote(s: RemoteState): 'ok' | 'warn' | 'error' | 'info' {
+  switch (s.status) {
+    case 'error':
+      return 'error'
+    case 'signed-out':
+    case 'empty':
+      return 'warn'
+    case 'elsewhere':
+      return 'ok'
+    default:
+      return 'info'
   }
 }

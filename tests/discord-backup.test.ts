@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { MAX_BACKUP_BYTES, NEVER_EXPORT, buildBackup, parseBackup } from '../src/main/backup'
 import type { KnownPlugin } from '../src/main/backup'
-import { CLIENT_ID } from '../src/plugins/discord'
+import { CLIENT_ID } from '../src/plugins/discord/app-id'
 import { FrameDecoder, MAX_FRAME_BYTES, OP, buildActivity, encodeFrame } from '../src/plugins/discord/rpc'
 import { createInitialState } from '../src/main/providers/player-store'
 import type { PlayerState } from '../src/shared/types'

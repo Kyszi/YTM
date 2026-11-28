@@ -1,8 +1,10 @@
+import { clipboard } from 'electron'
+import { openExternalSafe } from '../../main/security/external'
 import type { PluginDefinition } from '../types'
+import { CLIENT_ID, DEVELOPER_PORTAL_URL, parseApplicationId } from './app-id'
 import { DiscordRpc, buildActivity } from './rpc'
 
-/** Discord application ids are numeric snowflakes. */
-export const CLIENT_ID = /^\d{17,20}$/
+export { CLIENT_ID }
 
 export const discordPlugin: PluginDefinition = {
   id: 'discord',
@@ -12,6 +14,8 @@ export const discordPlugin: PluginDefinition = {
   defaultEnabled: false,
   defaults: { clientId: '', showArt: true, showWhenPaused: false, showButton: true },
   fields: [
+    { type: 'action', key: 'openPortal', label: 'Open Discord Developer Portal', actionId: 'open-portal', description: 'Opens discord.com/developers/applications in your browser. Press "New Application", name it (that name is what Discord shows as "Listening to …"), then copy its Application ID.' },
+    { type: 'action', key: 'pasteId', label: 'Paste Application ID from Clipboard', actionId: 'paste-id', description: 'Reads the copied Application ID (or the application\'s portal address), checks it and connects.' },
     { type: 'text', key: 'clientId', label: 'Discord Application ID', placeholder: '18–20 digits', description: 'Create an application at discord.com/developers, then paste its Application ID here. The application name is what Discord shows as "Listening to …".' },
     { type: 'boolean', key: 'showArt', label: 'Show album art' },
     { type: 'boolean', key: 'showWhenPaused', label: 'Keep presence while paused' },
@@ -23,6 +27,32 @@ export const discordPlugin: PluginDefinition = {
     let rpc: DiscordRpc | null = null
     let anchor = { at: 0, time: 0 }
     let timer: NodeJS.Timeout | null = null
+    let noticeTimer: NodeJS.Timeout | null = null
+    let state: { text: string; tone: 'ok' | 'warn' | 'error' | 'info' } = { text: 'Starting…', tone: 'info' }
+    let notice: { text: string; tone: 'ok' | 'error' } | null = null
+
+    const publish = (): void =>
+      ctx.setStatus({
+        state: state.text,
+        tone: state.tone,
+        ...(notice ? { notice: notice.text, noticeTone: notice.tone } : {})
+      })
+    const setState = (text: string, tone: 'ok' | 'warn' | 'error' | 'info'): void => {
+      state = { text, tone }
+      publish()
+    }
+    /** Feedback for the last button press; fades by itself so an old message is never mistaken for the current state. */
+    const setNotice = (text: string, tone: 'ok' | 'error'): void => {
+      notice = { text, tone }
+      if (noticeTimer) clearTimeout(noticeTimer)
+      noticeTimer = setTimeout(() => {
+        notice = null
+        noticeTimer = null
+        publish()
+      }, 12_000)
+      noticeTimer.unref()
+      publish()
+    }
 
     const refresh = (): void => {
       if (!rpc) return
@@ -37,12 +67,15 @@ export const discordPlugin: PluginDefinition = {
       rpc = null
       const id = String(ctx.settings.get().clientId).trim()
       if (!CLIENT_ID.test(id)) {
-        ctx.setStatus({ state: id ? 'Invalid Application ID' : 'Enter your Discord Application ID' })
+        if (id) setState('Invalid Application ID (17 to 20 digits)', 'error')
+        else setState('Enter your Discord Application ID, or paste it with the button above', 'warn')
         return
       }
-      rpc = new DiscordRpc(id, (status) =>
-        ctx.setStatus({ state: status === 'connected' ? 'Connected to Discord' : status === 'connecting' ? 'Connecting…' : 'Waiting for Discord (connects automatically when it opens)' })
-      )
+      rpc = new DiscordRpc(id, (status) => {
+        if (status === 'connected') setState('Connected to Discord', 'ok')
+        else if (status === 'connecting') setState('Connecting…', 'info')
+        else setState('Waiting for Discord (connects automatically when it opens)', 'warn')
+      })
       rpc.start()
       refresh()
     }
@@ -62,9 +95,32 @@ export const discordPlugin: PluginDefinition = {
       if (next.clientId !== prev.clientId) launch()
       else refresh()
     })
+    ctx.onAction(async (actionId) => {
+      if (actionId === 'open-portal') {
+        if (openExternalSafe(DEVELOPER_PORTAL_URL)) setNotice('Opened the Discord Developer Portal in your browser.', 'ok')
+        else setNotice('Could not open the browser. Go to discord.com/developers/applications yourself.', 'error')
+      } else if (actionId === 'paste-id') {
+        let text = ''
+        try {
+          text = await clipboard.readText() // a promise in current Electron typings
+        } catch {
+          // handled as an empty clipboard below
+        }
+        const parsed = parseApplicationId(text)
+        if (!parsed.ok) return setNotice(parsed.reason, 'error')
+        if (parsed.id === String(ctx.settings.get().clientId).trim()) {
+          setNotice('That Application ID is already set.', 'ok')
+          return launch() // lets a stuck connection retry
+        }
+        setNotice(`Application ID ${parsed.id} saved. Connecting…`, 'ok')
+        ctx.settings.set({ clientId: parsed.id }) // changes the id -> the settings listener reconnects
+      }
+    })
+
     launch()
 
     return () => {
+      if (noticeTimer) clearTimeout(noticeTimer)
       unsubscribe()
       if (timer) clearInterval(timer)
       rpc?.setActivity(null)

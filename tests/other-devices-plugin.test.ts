@@ -39,7 +39,20 @@ function setup() {
   let status: Record<string, unknown> = {}
   let answer: unknown = { status: 200, loggedIn: true, body: JSON.stringify(history(['aaaaaaaaaaa', 'Baseline', 'X'])) }
   const executed: string[] = []
+  const cookieQueries: unknown[] = []
   const wc = {
+    session: {
+      cookies: {
+        get: vi.fn(async (filter: unknown) => {
+          cookieQueries.push(filter)
+          return [
+            { name: 'SAPISID', value: 'sapisid-value' },
+            { name: '__Secure-3PAPISID', value: 'three-p-value' },
+            { name: 'SID', value: 'must-not-be-forwarded' }
+          ]
+        })
+      }
+    },
     isDestroyed: () => false,
     isLoading: () => false,
     executeJavaScript: vi.fn(async (code: string) => {
@@ -49,7 +62,14 @@ function setup() {
       return answer
     })
   }
-  const win = { isDestroyed: () => false, isVisible: () => visible, isMinimized: () => minimized }
+  const winListeners = new Map<string, () => void>()
+  const win = {
+    isDestroyed: () => false,
+    isVisible: () => visible,
+    isMinimized: () => minimized,
+    on: (e: string, cb: () => void) => void winListeners.set(e, cb),
+    removeListener: (e: string) => void winListeners.delete(e)
+  }
   let visible = true
   let minimized = false
   const windows = { ytmContents: () => wc, mainWindow: win }
@@ -73,6 +93,8 @@ function setup() {
     registered,
     wc,
     executed,
+    cookieQueries,
+    winListeners,
     status: () => status,
     setAnswer: (a: unknown) => void (answer = a),
     window: { hide: () => (visible = false), minimize: () => (minimized = true), show: () => ((visible = true), (minimized = false)) }
@@ -220,6 +242,112 @@ describe('Other Devices plugin', () => {
     // the payload is a single JSON literal inside setRemote(...), so the quote and the tag are escaped, not executable
     const literal = /setRemote\((.*)\);/.exec(call)![1]
     expect(JSON.parse(literal).title).toBe('"); alert(1); ("</script>')
+  })
+
+  it('forwards the sign-in cookies from the session store to the page, and only the ones the hash needs', async () => {
+    const t = await start()
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(t.cookieQueries[0]).toEqual({ url: 'https://music.youtube.com' })
+    const code = t.executed[0]
+    expect(code).toContain('"SAPISID":"sapisid-value"')
+    expect(code).toContain('"__Secure-3PAPISID":"three-p-value"')
+    expect(code).not.toContain('must-not-be-forwarded')
+    t.dispose()
+  })
+
+  it('an empty history is reported as such, with the reason, not as "nothing new"', async () => {
+    const t = setup()
+    t.setAnswer({ status: 200, loggedIn: true, body: JSON.stringify({ contents: {} }) })
+    await otherDevicesPlugin.start(t.ctx)
+    readyCallback?.()
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(String(t.status()['state'])).toBe('YouTube Music returned no listening history')
+    expect(String(t.status()['hint'])).toMatch(/paused or cleared/)
+    expect(t.status()['tone']).toBe('warn')
+    expect(t.status()['canContinue']).toBe(false)
+    expect(lastRemote()).toContain('setRemote(null)')
+  })
+
+  it('a page that has not finished loading is "still loading" and is retried within seconds, not called signed out', async () => {
+    const t = setup()
+    t.setAnswer({ status: 0, loggedIn: false, body: '', notReady: true })
+    await otherDevicesPlugin.start(t.ctx)
+    readyCallback?.()
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(String(t.status()['state'])).toContain('still loading')
+    expect(t.status()['tone']).toBe('error')
+    const before = t.wc.executeJavaScript.mock.calls.length
+    t.setAnswer({ status: 200, loggedIn: true, body: JSON.stringify(history(['aaaaaaaaaaa', 'Now ready', 'X'])) })
+    await vi.advanceTimersByTimeAsync(20_000) // well under the normal 30 s
+    expect(t.wc.executeJavaScript.mock.calls.length).toBeGreaterThan(before)
+    expect(String(t.status()['state'])).toContain('Now ready')
+  })
+
+  it('names the missing cookie when YouTube refuses a request that carried no authorization', async () => {
+    const t = setup()
+    t.setAnswer({ status: 401, loggedIn: true, body: '', authed: false })
+    await otherDevicesPlugin.start(t.ctx)
+    readyCallback?.()
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(String(t.status()['error'])).toMatch(/no readable sign-in cookie/)
+  })
+
+  it('publishes what Settings needs: tone, hint, a Continue flag and the time of the check', async () => {
+    const t = await start()
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(t.status()['tone']).toBe('ok')
+    expect(t.status()['canContinue']).toBe(true)
+    expect(String(t.status()['hint'])).toMatch(/continue it here/)
+    expect(Number(t.status()['checkedAt'])).toBeGreaterThan(0)
+    t.dispose()
+  })
+
+  it('"Check now" shows that it is checking, and answers even when the view is gone', async () => {
+    const t = setup()
+    let handler: ((id: string) => void | Promise<void>) | null = null
+    ;(t.ctx.onAction as unknown as ReturnType<typeof vi.fn>).mockImplementation((h: typeof handler) => void (handler = h))
+    await otherDevicesPlugin.start(t.ctx)
+    readyCallback?.()
+    const pending = handler!('check')
+    expect(String(t.status()['state'])).toBe('Checking…')
+    await pending
+    expect(String(t.status()['state'])).toMatch(/Last played on another device: Baseline/)
+    // no YouTube Music view at all: a message, not silence
+    const gone = setup()
+    ;(gone.ctx.services.windows as unknown as { ytmContents: () => null }).ytmContents = () => null
+    ;(gone.ctx.onAction as unknown as ReturnType<typeof vi.fn>).mockImplementation((h: typeof handler) => void (handler = h))
+    await otherDevicesPlugin.start(gone.ctx)
+    await handler!('check')
+    expect(String(gone.status()['error'])).toMatch(/not open yet/)
+  })
+
+  it('the "continue" action checks first when nothing is known, then opens the track here; "dismiss" hides it', async () => {
+    const t = setup()
+    let handler: ((id: string) => void | Promise<void>) | null = null
+    ;(t.ctx.onAction as unknown as ReturnType<typeof vi.fn>).mockImplementation((h: typeof handler) => void (handler = h))
+    await otherDevicesPlugin.start(t.ctx)
+    readyCallback?.()
+    await handler!('continue') // no check has run yet
+    expect(t.executed.find((c) => c.includes('watchEndpoint'))).toContain('"videoId":"aaaaaaaaaaa"')
+    await handler!('dismiss')
+    expect(String(t.status()['state'])).toBe('Nothing new on other devices')
+    expect(t.status()['canContinue']).toBe(false)
+  })
+
+  it('coming back to the window refreshes right away (but not in a burst)', async () => {
+    const t = await start()
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(t.winListeners.size).toBe(3)
+    const base = t.wc.executeJavaScript.mock.calls.length
+    t.winListeners.get('focus')!() // just checked: too soon, nothing happens
+    await vi.advanceTimersByTimeAsync(100)
+    expect(t.wc.executeJavaScript.mock.calls.length).toBe(base)
+    await vi.advanceTimersByTimeAsync(9_000) // past the 8 s guard, still before the 30 s timer would look
+    t.winListeners.get('show')!()
+    await vi.advanceTimersByTimeAsync(100)
+    expect(t.wc.executeJavaScript.mock.calls.length).toBe(base + 1)
+    t.dispose()
+    expect(t.winListeners.size).toBe(0)
   })
 
   it('stops cleanly: no timers left, the chip is cleared', async () => {

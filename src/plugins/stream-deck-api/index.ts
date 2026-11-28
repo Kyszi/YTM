@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { playLibraryPlaylist, readLibraryPlaylists } from '../../main/playlists'
-import { DEFAULT_API_PORT } from '../../shared/constants'
+import { openExternalSafe } from '../../main/security/external'
+import { DEFAULT_API_PORT, STREAM_DECK_PLUGIN_URL } from '../../shared/constants'
 import type { PluginDefinition } from '../types'
 import { ARM_TTL_MS, PairingManager } from './pairing'
 import { ApiServer } from './server'
@@ -15,6 +16,7 @@ export const streamDeckApiPlugin: PluginDefinition = {
   defaultEnabled: true,
   defaults: { port: DEFAULT_API_PORT, requireToken: true, token: '' },
   fields: [
+    { type: 'action', key: 'download', label: 'Download Stream Deck Plugin', actionId: 'download-plugin', description: 'Downloads com.ytmdesktop.streamdeck.streamDeckPlugin from the latest GitHub release; double-click it to install it in the Elgato Stream Deck app.' },
     { type: 'action', key: 'connect', label: 'Connect Stream Deck', actionId: 'connect', description: 'Opens a 2 minute window in which the Stream Deck plugin can pair without a second prompt.' },
     { type: 'action', key: 'regenerate', label: 'Regenerate token', actionId: 'regenerate', description: 'Disconnects every paired device. They ask to pair again (you approve once).' },
     { type: 'number', key: 'port', label: 'Port', description: 'Restarts the server when changed.', min: 1024, max: 65535, step: 1 },
@@ -189,6 +191,8 @@ export const streamDeckApiPlugin: PluginDefinition = {
         armedTimer = setTimeout(republish, ARM_TTL_MS + 100) // the "ready to pair" state expires on its own
         watchPairing()
         republish()
+      } else if (actionId === 'download-plugin') {
+        openExternalSafe(STREAM_DECK_PLUGIN_URL) // the browser downloads the file; https only
       } else if (actionId === 'regenerate') {
         pairing.reset()
         ctx.settings.set({ token: newToken(), requireToken: true }) // changes the token -> restarts the server, dropping every client

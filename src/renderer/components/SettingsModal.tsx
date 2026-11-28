@@ -231,8 +231,60 @@ function PluginEntry({ plugin, defaultOpen }: { plugin: PluginInfo; defaultOpen?
   return plugin.id === 'stream-deck-api' ? <StreamDeckCard plugin={plugin} /> : <PluginCard plugin={plugin} defaultOpen={defaultOpen} />
 }
 
+const LINE_TONE: Record<string, string> = {
+  ok: 'bg-emerald-500/10 text-emerald-300',
+  warn: 'bg-amber-400/10 text-amber-200',
+  error: 'bg-red-500/10 text-red-300',
+  info: 'bg-white/5 text-muted'
+}
+
+/** Plugins that publish a human-readable `state` (and optionally `hint` / `notice`) shown right under the description. */
+const STATUS_LINE_PLUGINS: ReadonlySet<string> = new Set(['other-devices', 'discord'])
+/** Plugins whose card starts open: their buttons are the point of the card. */
+const OPEN_BY_DEFAULT: ReadonlySet<string> = new Set(['stream-deck-api', 'discord', 'other-devices'])
+
+function agoText(at: number, now: number): string {
+  const s = Math.max(0, Math.round((now - at) / 1000))
+  return s < 5 ? 'just now' : s < 90 ? `${s} s ago` : `${Math.round(s / 60)} min ago`
+}
+
+function StatusLine({ plugin }: { plugin: PluginInfo }): React.JSX.Element | null {
+  const [now, setNow] = useState(Date.now())
+  const checkedAt = Number(plugin.status['checkedAt'] ?? 0)
+  useEffect(() => {
+    if (!checkedAt) return
+    const t = setInterval(() => setNow(Date.now()), 5000)
+    return () => clearInterval(t)
+  }, [checkedAt])
+  if (!plugin.enabled || !STATUS_LINE_PLUGINS.has(plugin.id)) return null
+  const s = plugin.status
+  const state = typeof s['state'] === 'string' ? s['state'] : ''
+  if (!state) return null
+  const tone = typeof s['tone'] === 'string' && s['tone'] in LINE_TONE ? s['tone'] : 'info'
+  const hint = typeof s['hint'] === 'string' ? s['hint'] : ''
+  const notice = typeof s['notice'] === 'string' ? s['notice'] : ''
+  const noticeTone = s['noticeTone'] === 'error' ? 'error' : 'ok'
+  const canContinue = plugin.id === 'other-devices' && s['canContinue'] === true
+  return (
+    <div className="space-y-2 border-t border-line px-4 py-3" role="status" aria-live="polite">
+      <div className={`rounded-lg px-3 py-2 ${LINE_TONE[tone]}`}>
+        <div className="text-fg">{state}</div>
+        {hint && <div className="mt-0.5 text-[11px]">{hint}</div>}
+        {checkedAt > 0 && <div className="mt-0.5 text-[11px] opacity-80">Last checked {agoText(checkedAt, now)}</div>}
+      </div>
+      {canContinue && (
+        <div className="flex gap-2">
+          <Btn onClick={() => void window.ytmd.plugins.runAction(plugin.id, 'continue')}>Continue on this PC</Btn>
+          <Btn onClick={() => void window.ytmd.plugins.runAction(plugin.id, 'dismiss')}>Dismiss</Btn>
+        </div>
+      )}
+      {notice && <div className={`rounded-lg px-3 py-2 text-[12px] ${LINE_TONE[noticeTone]}`}>{notice}</div>}
+    </div>
+  )
+}
+
 function PluginCard({ plugin, defaultOpen }: { plugin: PluginInfo; defaultOpen?: boolean }): React.JSX.Element {
-  const [open, setOpen] = useState(Boolean(defaultOpen) || plugin.id === 'stream-deck-api')
+  const [open, setOpen] = useState(Boolean(defaultOpen) || OPEN_BY_DEFAULT.has(plugin.id))
   const hasFields = plugin.fields.length > 0
   return (
     <section className="rounded-xl border border-line bg-panel">
@@ -255,6 +307,7 @@ function PluginCard({ plugin, defaultOpen }: { plugin: PluginInfo; defaultOpen?:
           onChange={(v) => void window.ytmd.plugins.setEnabled(plugin.id, v)}
         />
       </div>
+      <StatusLine plugin={plugin} />
       {open && plugin.enabled && hasFields && (
         <div className="grid grid-cols-[1fr_auto] items-center gap-x-6 border-t border-line px-4 py-2">
           {plugin.fields.map((f) => (
