@@ -25,10 +25,14 @@ export default defineConfig({
     build: {
       outDir: 'out/preload',
       minify: true,
+      // Sandboxed preloads cannot require() sibling files: build every entry in isolation (shared code is inlined into each
+      // preload instead of being split into a chunk). tests/preload-bundles.test.ts guards this.
+      isolatedEntries: true,
       rollupOptions: {
         input: {
           shell: resolve(__dirname, 'src/preload/shell.ts'),
-          'ytm-relay': resolve(__dirname, 'src/preload/ytm-relay.ts')
+          'ytm-relay': resolve(__dirname, 'src/preload/ytm-relay.ts'),
+          signin: resolve(__dirname, 'src/preload/signin.ts')
         },
         // Sandboxed preloads must be a single CommonJS file each.
         output: { format: 'cjs', entryFileNames: '[name].js' }

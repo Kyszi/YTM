@@ -29,9 +29,9 @@ export interface NavigationGuardOptions {
 }
 
 /**
- * - Any Google OAuth / sign-in navigation of the music view is cancelled and handed to the
- *   our sign-in panel (Settings → General). Google refuses embedded Electron windows, so
- *   accounts.google.com never loads inside the app at all.
+ * - Any Google OAuth / sign-in navigation of the music view (the "Sign in" buttons, a redirect, window.open) is
+ *   cancelled and handed to the dedicated sign-in window, which shares this view's session. accounts.google.com
+ *   never loads inside the music view itself.
  * - Other YouTube/Google popups navigate in place; everything else is handed
  *   to the user's default browser.
  */
@@ -50,7 +50,7 @@ export function installNavigationGuard(wc: WebContents, options: NavigationGuard
     return { action: 'deny' }
   })
 
-  wc.on('will-navigate', (event, url) => {
+  const onNavigate = (event: { preventDefault: () => void }, url: string): void => {
     if (isGoogleAuthUrl(url)) {
       event.preventDefault()
       options.onGoogleAuth(url)
@@ -60,6 +60,13 @@ export function installNavigationGuard(wc: WebContents, options: NavigationGuard
     if (url.startsWith('data:text/html')) return // our own offline page
     event.preventDefault()
     openExternalSafe(url)
+  }
+  // Electron 45 reports link clicks and script navigations (location.assign, which is what YouTube Music's sidebar
+  // "Sign in" button does) ONLY through will-frame-navigate; will-navigate never fires for them. Keep both so older
+  // Electron versions behave the same. Sub-frames (cookie-sync iframes etc.) are left alone: only the page itself matters.
+  wc.on('will-navigate', (event, url) => onNavigate(event, url))
+  wc.on('will-frame-navigate', (event) => {
+    if (event.isMainFrame) onNavigate(event, event.url)
   })
 
   // Server-side redirects (e.g. music.youtube.com/sign-in -> accounts.google.com).
@@ -88,6 +95,11 @@ export function lockdownRenderer(wc: WebContents): void {
   wc.on('will-navigate', (event, url) => {
     event.preventDefault()
     openExternalSafe(url)
+  })
+  wc.on('will-frame-navigate', (event) => {
+    if (!event.isMainFrame) return
+    event.preventDefault()
+    openExternalSafe(event.url)
   })
   wc.on('will-attach-webview', (event) => event.preventDefault())
 }

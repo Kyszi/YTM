@@ -1,4 +1,4 @@
-import { BrowserWindow, WebContentsView, app, screen } from 'electron'
+import { BrowserWindow, WebContentsView, app, dialog, screen, session } from 'electron'
 import type { Rectangle, WebContents } from 'electron'
 import { randomBytes } from 'node:crypto'
 import { join } from 'node:path'
@@ -93,6 +93,9 @@ export class WindowManager {
   }
   private get preloadRelay(): string {
     return join(__dirname, '../preload/ytm-relay.js')
+  }
+  private get preloadSignIn(): string {
+    return join(__dirname, '../preload/signin.js')
   }
 
   /** Registers one of OUR React pages: blocks navigation/popups and allows it to talk to IPC. */
@@ -390,12 +393,29 @@ export class WindowManager {
 
   /** Google sign-in in its own window on the music view's session; reloads the music view when it succeeds. */
   openSignIn(): void {
-    const ses = this.ytmContents()?.session
-    if (!ses) return
     openSignInWindow({
-      session: ses,
+      // Always the persist:ytm session itself (the music view's own), so cookies land where the player reads them and
+      // survive restarts. Looked up by partition, not through the view, so it also works while the view is reloading.
+      session: session.fromPartition(YTM_PARTITION),
       parent: this.mainWindow,
-      onSignedIn: () => this.reloadAfterAuth('sign-in window')
+      preload: this.preloadSignIn,
+      onSignedIn: () => this.reloadAfterAuth('sign-in window'),
+      onUnavailable: () => {
+        const parent = this.mainWindow && !this.mainWindow.isDestroyed() ? this.mainWindow : null
+        const options = {
+          type: 'warning' as const,
+          title: 'Sign in with Google',
+          message: 'Google would not sign you in inside this app.',
+          detail:
+            'Google blocks some embedded browsers. You can still sign in: use Settings → Account → "Advanced: import cookies instead" with the cookies of a browser where you are already signed in to YouTube Music.',
+          buttons: ['Open settings', 'Close'],
+          defaultId: 0,
+          cancelId: 1
+        }
+        void (parent ? dialog.showMessageBox(parent, options) : dialog.showMessageBox(options)).then(({ response }) => {
+          if (response === 0) this.openSettings('general-signin')
+        })
+      }
     })
   }
 

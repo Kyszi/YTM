@@ -2,9 +2,9 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { isGoogleAuthUrl } from '../src/main/session/navigation-guard'
-import { SIGN_IN_URL, hasSignInCookie, isSignInLandingUrl, isSignInWindowUrl } from '../src/main/session/auth-handoff'
+import { SIGN_IN_URL, hasSignInCookie, isSignInLandingUrl, isSignInRejectedUrl, isSignInWindowUrl } from '../src/main/session/auth-handoff'
 import { MAX_COOKIE_IMPORT_BYTES, hasGoogleSession, parseCookieImport } from '../src/main/session/cookie-import'
-import { buildChromeUserAgent, buildClientHintHeaders, buildUserAgentMetadata, sanitizeRequestHeaders } from '../src/main/session/user-agent'
+import { buildChromeUserAgent, buildClientHintHeaders, buildFirefoxUserAgent, firefoxMajor, sanitizeRequestHeaders, signInModeOrder } from '../src/main/session/user-agent'
 
 const V = '146.0.7680.153'
 const root = join(__dirname, '..')
@@ -38,19 +38,35 @@ describe('embedded-view fingerprint (YouTube Music view)', () => {
     expect(out['sec-ch-ua-mobile']).toBe('?0')
   })
 
-  it('UA metadata matches the headers', () => {
-    const m = buildUserAgentMetadata(V) as { brands: { brand: string }[]; fullVersion: string; platform: string; mobile: boolean }
-    expect(m.brands.map((b) => b.brand)).toEqual(['Not_A Brand', 'Chromium', 'Google Chrome'])
-    expect(m.fullVersion).toBe(V)
-    expect(m.platform).toBe('Windows')
-    expect(m.mobile).toBe(false)
+  it('Chrome identity keeps the client hints; Firefox identity sends none and has no Chrome/Electron tokens', () => {
+    const base = { 'User-Agent': 'Mozilla/5.0 Electron/45.4.1', 'sec-ch-ua': '"Chromium";v="146"', 'sec-ch-ua-platform': '"Linux"', Accept: '*/*' }
+    const chrome = sanitizeRequestHeaders(base, V, 'chrome')
+    expect(chrome['sec-ch-ua']).toContain('"Google Chrome";v="146"')
+    const ff = sanitizeRequestHeaders(base, V, 'firefox')
+    expect(Object.keys(ff).filter((k) => k.toLowerCase().startsWith('sec-ch-'))).toEqual([])
+    expect(ff['User-Agent']).toMatch(/^Mozilla\/5\.0 \(Windows NT 10\.0; Win64; x64; rv:\d+\.0\) Gecko\/20100101 Firefox\/\d+\.0$/)
+    expect(JSON.stringify(ff)).not.toMatch(/Electron|Chrome/i)
+    expect(ff.Accept).toBe('*/*')
   })
 
-  it('AutomationControlled switch is set at module top level, before app.whenReady()', () => {
-    const index = src('src/main/index.ts')
-    const sw = index.indexOf("appendSwitch('disable-blink-features', 'AutomationControlled')")
-    expect(sw).toBeGreaterThan(-1)
-    expect(sw).toBeLessThan(index.indexOf('app.whenReady()'))
+  it('Firefox version follows the 4-week release train from Firefox 140 (2025-06-24)', () => {
+    expect(firefoxMajor(Date.UTC(2025, 5, 24))).toBe(140)
+    expect(firefoxMajor(Date.UTC(2025, 6, 21))).toBe(140)
+    expect(firefoxMajor(Date.UTC(2025, 6, 22))).toBe(141)
+    expect(firefoxMajor(Date.UTC(2020, 0, 1))).toBe(140) // never below the baseline
+    expect(buildFirefoxUserAgent(Date.UTC(2026, 10, 28))).toBe('Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:158.0) Gecko/20100101 Firefox/158.0')
+  })
+
+  it('the sign-in window tries Firefox, then Chrome; YTMD_SIGNIN_UA can force one', () => {
+    expect(signInModeOrder()).toEqual(['firefox', 'chrome'])
+    expect(signInModeOrder('chrome')).toEqual(['chrome'])
+    expect(signInModeOrder('firefox')).toEqual(['firefox'])
+    expect(signInModeOrder('nonsense')).toEqual(['firefox', 'chrome'])
+  })
+
+  it('no automation / debugging switch is passed to Chromium and no debugger is attached anywhere', () => {
+    expect(src('src/main/index.ts')).not.toMatch(/appendSwitch\(\s*'(?:[^']*automation[^']*|[^']*remote-debugging[^']*|[^']*inspect[^']*|disable-blink-features)'/i)
+    for (const p of walk(join(root, 'src'))) expect(readFileSync(p, 'utf8'), p).not.toMatch(/\.debugger\.(attach|sendCommand)/)
   })
 })
 
@@ -67,6 +83,14 @@ describe('Google web sign-in window', () => {
   it('starts at the Google ServiceLogin page and continues to music.youtube.com', () => {
     expect(SIGN_IN_URL).toBe('https://accounts.google.com/ServiceLogin?continue=https://music.youtube.com/')
     expect(isSignInWindowUrl(SIGN_IN_URL)).toBe(true)
+  })
+
+  it('recognises Google\'s "may not be secure" rejection page', () => {
+    expect(isSignInRejectedUrl('https://accounts.google.com/v3/signin/rejected?continue=https%3A%2F%2Fmusic.youtube.com%2F&dsh=S1')).toBe(true)
+    expect(isSignInRejectedUrl('https://accounts.google.com/signin/oauth/deniedsigninrejected?x=1')).toBe(true)
+    expect(isSignInRejectedUrl('https://accounts.google.com/v3/signin/identifier')).toBe(false)
+    expect(isSignInRejectedUrl('https://evil.example/v3/signin/rejected')).toBe(false)
+    expect(isSignInRejectedUrl('http://accounts.google.com/v3/signin/rejected')).toBe(false)
   })
 
   it('finishes only when the window lands back on https://music.youtube.com', () => {
@@ -94,14 +118,16 @@ describe('Google web sign-in window', () => {
   it('wiring: same persist:ytm session, clean UA, auto-close + flush + reload; the OAuth device flow is gone', () => {
     const win = src('src/main/session/signin-window.ts')
     expect(win).toMatch(/session, \/\/ exactly the persist:ytm session/)
-    expect(win).toContain('buildChromeUserAgent()')
+    expect(win).toContain('userAgentForMode(mode)')
+    expect(win).not.toMatch(/\.debugger\./)
+    expect(win).toContain('did-navigate-in-page')
     expect(win).toContain('did-navigate')
     expect(win).toContain('did-redirect-navigation')
     expect(win).toContain('cookies.flushStore()')
     expect(win).toContain('win.close()')
     const wm = src('src/main/windows/window-manager.ts')
     expect(wm).toMatch(/onGoogleAuth:\s*\(url\)\s*=>\s*\{[\s\S]*?this\.openSignIn\(\)/)
-    expect(wm).toMatch(/ytmContents\(\)\?\.session/)
+    expect(wm).toContain('session: session.fromPartition(YTM_PARTITION)')
     expect(wm).toMatch(/onSignedIn: \(\) => this\.reloadAfterAuth\('sign-in window'\)/)
     expect(existsSync(join(root, 'src/main/session/device-auth.ts'))).toBe(false)
     expect(src('src/main/session/navigation-guard.ts')).not.toMatch(/new BrowserWindow/)

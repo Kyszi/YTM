@@ -51,6 +51,19 @@ export function isSignInLandingUrl(raw: string): boolean {
   }
 }
 
+/**
+ * Google's "Couldn't sign you in - This browser or app may not be secure" page. It is reached by a redirect to
+ * `accounts.google.com/v3/signin/rejected` (older flows: `.../deniedsigninrejected`).
+ */
+export function isSignInRejectedUrl(raw: string): boolean {
+  try {
+    const u = new URL(raw)
+    return u.protocol === 'https:' && u.hostname === 'accounts.google.com' && /(^|\/)(rejected|deniedsigninrejected)\/?$/.test(u.pathname)
+  } catch {
+    return false
+  }
+}
+
 /** Hosts the sign-in window may show: Google / YouTube and their static asset hosts, https only. */
 const SIGN_IN_HOSTS = /(^|\.)(google\.com|youtube\.com|gstatic\.com|googleusercontent\.com|googleapis\.com)$/
 

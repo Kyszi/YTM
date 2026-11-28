@@ -286,7 +286,7 @@ adds palette entries.
 
 ## Troubleshooting
 
-- **Sign-in:** use *Sign in* on the YouTube Music page or in Settings, Account. If Google still refuses the window (for example
+- **Sign-in:** use *Sign in* on the YouTube Music page or in Settings, Account. The window automatically retries with a second browser identity if Google rejects the first, and if Google still refuses it (for example
   a company-managed account), open Settings, Account, *Advanced: import cookies instead* and paste a request copied as cURL from
   DevTools on music.youtube.com. *Sign out / switch account* clears the login and reloads YouTube Music.
 - **Port 26538 in use:** change it in Settings, Devices & Integrations, Stream Deck, then pair the plugin again.

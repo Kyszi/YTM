@@ -50,9 +50,7 @@ else enableNativeMediaSession()
 // (The player used to be exempt from background throttling for good, via two global switches. Throttling is now per
 // page and follows playback: see WindowManager.setPlaybackActive. A paused, hidden player costs almost nothing.)
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required')
-// Must be set BEFORE app is ready: navigator.webdriver has to be false from the very first byte,
-// Google's sign-in bot checks run before any preload could patch it.
-app.commandLine.appendSwitch('disable-blink-features', 'AutomationControlled')
+// No automation or debugging-port switches are ever passed (nor Blink "AutomationControlled" tweaks): Google's sign-in refuses browsers that look automated, and navigator.webdriver is already false by default.
 
 // Offline / disconnected integrations (Discord, scrobblers, lyrics, updates) must never surface as unhandled rejections.
 process.on('unhandledRejection', (reason) => {
