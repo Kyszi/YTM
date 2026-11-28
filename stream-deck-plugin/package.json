@@ -1,6 +1,6 @@
 {
   "name": "ytm-desktop-streamdeck",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "private": true,
   "type": "module",
   "description": "Elgato Stream Deck plugin for YTM Desktop",
