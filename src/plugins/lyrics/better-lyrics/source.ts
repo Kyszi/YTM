@@ -1,8 +1,8 @@
-import { clampOffset, findActiveIndex, formatOffset, lyricTime, wordProgress } from '../../../shared/lyrics'
+import { clampOffset, findActiveIndex, formatOffset, heldTime, lyricTime, wordProgress } from '../../../shared/lyrics'
 import { betterLyricsBridge } from './inject'
 
 /** The helpers the page script needs; each must stay self-contained (see shared/lyrics.ts). */
-export const PAGE_HELPERS = { findActiveIndex, clampOffset, lyricTime, formatOffset, wordProgress }
+export const PAGE_HELPERS = { findActiveIndex, clampOffset, lyricTime, formatOffset, wordProgress, heldTime }
 
 /**
  * Source text injected into the YouTube Music page: the bridge function called with its helpers. Function

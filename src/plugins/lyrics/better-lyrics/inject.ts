@@ -8,6 +8,7 @@ export interface BridgeHelpers {
   lyricTime(mediaTime: number, offset: number): number
   formatOffset(value: number): string
   wordProgress(start: number, end: number, t: number): number
+  heldTime(hold: { target: number; at: number } | null, reported: number, now: number, playing: boolean): { time: number; held: boolean }
 }
 
 /** Data main pushes into the page (see index.ts). */
@@ -103,6 +104,7 @@ export function betterLyricsBridge(h: BridgeHelpers): void {
   let tabRenderer: any = null
   let appLayout: any = null
   let virtual = false // our view is selected in the side panel although YouTube's LYRICS tab is disabled
+  let seekHold: { target: number; at: number } | null = null // a clicked line's media time until the player has actually moved there
 
   // ------------------------------------------------------------------ DOM
   const root = el('div', 'ytmd-bl better')
@@ -172,11 +174,14 @@ export function betterLyricsBridge(h: BridgeHelpers): void {
   // ------------------------------------------------------------------ helpers
   const isSynced = (): boolean => data.status === 'synced' && rows.length > 0
 
-  const seek = (seconds: number): void => {
-    const t = Math.max(0, seconds)
+  /** Seeks the player and returns the media time it was asked for (clamped into the track). */
+  const seek = (seconds: number): number => {
+    const length = video && Number.isFinite(video.duration) ? video.duration : 0
+    const t = length > 0 ? Math.min(Math.max(0, seconds), Math.max(0, length - 0.25)) : Math.max(0, seconds)
     const player = doc.getElementById('movie_player') as any
     if (player && typeof player.seekTo === 'function') player.seekTo(t, true)
     else if (video) video.currentTime = t
+    return t
   }
 
   const setArt = (url: string): void => {
@@ -257,6 +262,7 @@ export function betterLyricsBridge(h: BridgeHelpers): void {
     rows = []
     list.textContent = ''
     activeIdx = -2
+    seekHold = null // a seek aimed at the previous song's lines must never steer this one
     const synced = data.status === 'synced'
     const plain = data.status === 'plain'
     message.textContent = statusText()
@@ -366,14 +372,36 @@ export function betterLyricsBridge(h: BridgeHelpers): void {
   )
   resume.addEventListener('click', resumeSync)
 
+  /** Makes line `idx` the highlighted one right now (used by the frame loop and by a click). */
+  const setActive = (idx: number): void => {
+    if (idx === activeIdx) return
+    const previous = activeIdx
+    activeIdx = idx
+    if (previous >= 0 && rows[previous]) {
+      // The line that just ended is left fully sung.
+      rows[previous].rest = false
+    }
+    rows.forEach((_r, i) => paintRow(i))
+    const row = rows[idx]
+    if (row) row.words.forEach((word: any) => (word.pct = NaN))
+    if (following && idx >= 0) {
+      if (layoutDirty) measure()
+      target = clamp(centerOf(idx), 0, maxPos())
+    }
+  }
+
   list.addEventListener('click', (e: MouseEvent) => {
-    const node = (e.target as HTMLElement).closest('.bl-line') as HTMLElement | null
-    if (!node || !isSynced()) return
+    const node = e.target && (e.target as HTMLElement).closest ? ((e.target as HTMLElement).closest('.bl-line') as HTMLElement | null) : null
+    if (!node || !isSynced() || !better) return // Native mode hands the tab back to YouTube Music: our lines do not seek
     const i = Number(node.dataset.i)
-    const r = rows[i]
-    if (!r) return
-    seek(r.time + data.offset + cfg.globalOffset + SEEK_PAD)
+    const r = Number.isInteger(i) ? rows[i] : null
+    // Rows belong to the lyrics on screen right now (render() rebuilds them), so their times can never be a previous song's.
+    if (!r || !Number.isFinite(r.time) || r.time < 0) return
+    const media = seek(r.time + data.offset + cfg.globalOffset + SEEK_PAD)
+    seekHold = { target: media, at: performance.now() }
     resumeSync()
+    setActive(i) // highlight and scroll now, not after the player has caught up
+    wake()
   })
 
   // ------------------------------------------------------------------ controls
@@ -552,20 +580,11 @@ export function betterLyricsBridge(h: BridgeHelpers): void {
       if (layoutDirty) measure()
 
       if (isSynced()) {
-        const t = h.lyricTime(video ? video.currentTime : 0, data.offset + cfg.globalOffset)
-        const idx = h.findActiveIndex(data.lines, t)
-        if (idx !== activeIdx) {
-          const previous = activeIdx
-          activeIdx = idx
-          if (previous >= 0 && rows[previous]) {
-            // The line that just ended is left fully sung.
-            rows[previous].rest = false
-          }
-          rows.forEach((_r, i) => paintRow(i))
-          const row = rows[idx]
-          if (row) row.words.forEach((word: any) => (word.pct = NaN))
-          if (following && idx >= 0) target = clamp(centerOf(idx), 0, maxPos())
-        }
+        const playing = !!video && !video.paused && !video.ended
+        const media = h.heldTime(seekHold, video ? video.currentTime : 0, performance.now(), playing)
+        if (!media.held) seekHold = null
+        const t = h.lyricTime(media.time, data.offset + cfg.globalOffset)
+        setActive(h.findActiveIndex(data.lines, t))
         const row = rows[activeIdx]
         if (row) {
           const rest = t > row.end + 1
@@ -594,7 +613,7 @@ export function betterLyricsBridge(h: BridgeHelpers): void {
       }
       snap = false
       const playingNow = !!video && !video.paused && !video.ended
-      return playingNow || Math.abs(target - pos) > 0.2 || layoutDirty || !following
+      return playingNow || Math.abs(target - pos) > 0.2 || layoutDirty || !following || seekHold !== null
     } catch {
       return false /* the 1 Hz timer wakes the loop again; never spin on an error */
     }
@@ -643,7 +662,10 @@ export function betterLyricsBridge(h: BridgeHelpers): void {
         lines
       }
       setArt(data.art)
-      const next = [data.key, data.status, data.source, lines.length].join('|')
+      // Count and ends of the timeline too: a refreshed lookup under the same key must rebuild the rows it clicks on.
+      const first = lines.length > 0 && lines[0] ? lines[0].time : 0
+      const last = lines.length > 0 && lines[lines.length - 1] ? lines[lines.length - 1].time : 0
+      const next = [data.key, data.status, data.source, lines.length, first, last].join('|')
       if (next !== sig) {
         sig = next
         render()

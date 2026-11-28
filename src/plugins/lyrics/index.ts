@@ -166,9 +166,28 @@ export const lyricsPlugin: PluginDefinition = {
       }
     }
 
+    /** Key of the track the player is on right now ('' = nothing that has lyrics). */
+    const liveKey = (): string => {
+      const s = store.getState()
+      return !s.hasTrack || !s.title || s.isAd ? '' : trackKey(s.artist, s.title, s.album)
+    }
+
+    /**
+     * The track changed: whatever is on screen belongs to the previous song, so it goes NOW (a clean "finding lyrics",
+     * or the idle message when nothing is playing), and every lookup still in flight is cancelled by bumping the
+     * ticket. Without this the old lyrics stayed up through the 600 ms settle and the whole lookup (the cover arriving
+     * re-pushed them into the page), and a slow answer for the previous song could still be published over the new one.
+     */
+    const invalidate = (): void => {
+      ticket++
+      currentKey = '' // the next load() looks the (new) track up instead of treating it as "already shown"
+      publish(liveKey() ? { status: 'loading', source: '', key: '', title: '', artist: '', lines: [] } : IDLE_LYRICS)
+    }
+
     const load = async (): Promise<void> => {
       const s = store.getState()
       if (!s.hasTrack || !s.title || s.isAd) {
+        ticket++ // an answer still on its way belongs to a song that is no longer playing
         currentKey = ''
         publish(IDLE_LYRICS)
         return
@@ -206,7 +225,7 @@ export const lyricsPlugin: PluginDefinition = {
         offline = true
         ctx.log('LRCLIB lookup failed', err instanceof Error ? err.message : err)
       }
-      if (mine !== ticket) return // track changed while we were waiting
+      if (mine !== ticket || key !== liveKey()) return // track changed while we were waiting
 
       if (synced.length > 0) {
         cache.set(key, { status: 'synced', source: 'lrclib', lines: synced })
@@ -216,7 +235,7 @@ export const lyricsPlugin: PluginDefinition = {
 
       // LRCLIB has no synced match: YouTube Music's own lyrics (timed first, then static text).
       const ytm = await fetchYtm(s.videoId)
-      if (mine !== ticket) return
+      if (mine !== ticket || key !== liveKey()) return
       if (ytm.timed.length > 0) {
         cache.set(key, { status: 'synced', source: 'ytm', lines: ytm.timed })
         publish({ ...base, status: 'synced', source: 'ytm', lines: ytm.timed })
@@ -245,11 +264,14 @@ export const lyricsPlugin: PluginDefinition = {
       debounce = setTimeout(() => void load(), 600)
     }
 
-    const unsubscribe = store.onChange(({ changed }) => {
-      if (changed.includes('videoId')) {
-        // Don't leave the previous song's lyrics on screen during the 600 ms settle + lookup.
-        const wc = windows.ytmContents()
-        if (wc && !wc.isDestroyed() && pageEnabled()) execInPage(wc, 'window.__ytmdBL && window.__ytmdBL.pending();')
+    let lastVideoId = store.getState().videoId
+    const unsubscribe = store.onChange(({ state, changed }) => {
+      const identity = changed.some((k) => k === 'videoId' || k === 'title' || k === 'artist' || k === 'album' || k === 'hasTrack' || k === 'isAd')
+      if (identity) {
+        const videoChanged = state.videoId !== lastVideoId
+        lastVideoId = state.videoId
+        // A new video, or metadata that now names a different song than the one shown: drop the old lyrics at once.
+        if (videoChanged || liveKey() !== currentKey) invalidate()
       }
       if (changed.some((k) => k === 'videoId' || k === 'title' || k === 'artist' || k === 'album' || k === 'hasTrack' || k === 'isAd')) schedule()
       // The cover often arrives a moment after the title: refresh the backdrop.
@@ -310,6 +332,7 @@ export const lyricsPlugin: PluginDefinition = {
     })
 
     return async () => {
+      ticket++ // a lookup still running must not publish after the plugin has stopped
       unsubscribe()
       stopRelay()
       stopReady()

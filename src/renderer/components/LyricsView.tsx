@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { findActiveIndex } from '../../shared/lyrics'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { findActiveIndex, heldTime } from '../../shared/lyrics'
 import type { LyricsPayload } from '../../shared/types'
 import { usePlayerState, usePlugins } from '../hooks/useYtmd'
 import { CloseIcon } from './icons'
@@ -88,7 +88,15 @@ export function LyricsView(): React.JSX.Element {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  const getTime = useSmoothTime(state?.currentTime ?? 0, state?.isPlaying ?? false, state?.updatedAt ?? 0)
+  const smoothTime = useSmoothTime(state?.currentTime ?? 0, state?.isPlaying ?? false, state?.updatedAt ?? 0)
+  // After a click on a line the player still reports the old position for a moment: trust the clicked time until it lands.
+  const seekHold = useRef<{ target: number; at: number } | null>(null)
+  const playingNow = state?.isPlaying ?? false
+  const getTime = useCallback((): number => {
+    const media = heldTime(seekHold.current, smoothTime(), performance.now(), playingNow)
+    if (!media.held) seekHold.current = null
+    return media.time
+  }, [smoothTime, playingNow])
   const synced = lyrics.status === 'synced'
   const [activeIdx, setActiveIdx] = useState(-1)
   useEffect(() => {
@@ -120,6 +128,7 @@ export function LyricsView(): React.JSX.Element {
   useEffect(() => {
     lineRefs.current = []
     lastManual.current = 0
+    seekHold.current = null // a jump aimed at the previous song's lines must not steer the new one
     scroller.current?.scrollTo({ top: 0 })
   }, [lyrics.key])
 
@@ -230,8 +239,11 @@ export function LyricsView(): React.JSX.Element {
                 disabled={!synced}
                 title={synced ? 'Jump to this line' : undefined}
                 onClick={() => {
+                  const target = Math.max(0, line.time - 0.05)
                   lastManual.current = 0
-                  void window.ytmd.player.command('seek', Math.max(0, line.time - 0.05))
+                  seekHold.current = { target, at: performance.now() }
+                  setActiveIdx(i) // highlight now; the frame loop keeps it there until the player has moved
+                  void window.ytmd.player.command('seek', target)
                 }}
                 className={`block w-full origin-left py-1.5 text-left font-semibold leading-snug transition-all duration-500 ease-out ${
                   synced ? 'cursor-pointer' : 'cursor-default'

@@ -56,6 +56,21 @@ export function wordProgress(start: number, end: number, t: number): number {
   return (t - start) / (end - start)
 }
 
+/**
+ * Where playback "is" right after the user jumped to a lyric line. The player takes a moment to apply a seek, and
+ * until it does it keeps reporting the OLD position, so a highlight driven by it would snap straight back to the
+ * old line (and drag the auto-scroll with it). `hold` is `{ target, at }` (media seconds, a monotonic ms stamp) as
+ * set by the click; the result says which position to trust and whether the hold is still needed. It lets go once
+ * the player reports a position close to where the target should be by now, or after 2 s (a seek that never lands).
+ */
+export function heldTime(hold: { target: number; at: number } | null, reported: number, now: number, playing: boolean): { time: number; held: boolean } {
+  if (!hold || !Number.isFinite(hold.target) || !Number.isFinite(hold.at)) return { time: reported, held: false }
+  const elapsed = Math.max(0, now - hold.at)
+  const expected = hold.target + (playing ? elapsed / 1000 : 0)
+  if (elapsed >= 2000 || (Number.isFinite(reported) && Math.abs(reported - expected) <= 0.75)) return { time: reported, held: false }
+  return { time: expected, held: true }
+}
+
 // ---------------------------------------------------------------------------------------------
 // Main-process only below (never serialized into the page)
 // ---------------------------------------------------------------------------------------------
