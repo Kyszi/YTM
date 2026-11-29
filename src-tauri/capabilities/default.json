@@ -1,0 +1,16 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Default capability for YTM Desktop UI windows",
+  "windows": ["main", "mini", "signin"],
+  "webviews": ["titlebar", "settings", "lyrics", "popover", "palette", "mini", "main"],
+  "permissions": [
+    "core:default",
+    "core:event:default",
+    "core:window:default",
+    "core:webview:default",
+    "global-shortcut:default",
+    "dialog:default",
+    "shell:default"
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "YTM Desktop",
+  "version": "1.0.4",
+  "identifier": "com.ytmdesktop.app",
+  "build": {
+    "beforeDevCommand": "npx vite --config vite.tauri.config.ts",
+    "devUrl": "http://localhost:5173",
+    "beforeBuildCommand": "npx vite build --config vite.tauri.config.ts",
+    "frontendDist": "../dist-renderer"
+  },
+  "app": {
+    "withGlobalTauri": false,
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' data: https: asset:; style-src 'self' 'unsafe-inline'; script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; font-src 'self'; media-src 'none'; worker-src 'none'; manifest-src 'none'; connect-src 'self' ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "icon": [
+      "../build/icon.png",
+      "../build/icon.ico"
+    ]
+  }
+}

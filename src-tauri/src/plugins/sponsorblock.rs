@@ -1,0 +1,61 @@
+use crate::plugins::stream_deck_api::exec_ytm_command;
+use crate::settings::SettingsStore;
+use crate::state::AppSharedState;
+use serde::Deserialize;
+use serde_json::json;
+use std::collections::HashMap;
+use std::sync::Arc;
+use tauri::AppHandle;
+
+#[derive(Deserialize)]
+struct SbSegment {
+    segment: [f64; 2],
+    category: String,
+}
+
+pub fn spawn_sponsorblock_worker(app: AppHandle, shared: Arc<AppSharedState>, settings: Arc<SettingsStore>) {
+    tauri::async_runtime::spawn(async move {
+        let client = reqwest::Client::new();
+        let mut rx = shared.player_tx.subscribe();
+        let mut cache: HashMap<String, Vec<[f64; 2]>> = HashMap::new();
+        let mut last_skip_to: f64 = -1.0;
+
+        while let Ok(state) = rx.recv().await {
+            let rec = settings.get_plugin("sponsorblock");
+            if rec.enabled == Some(false) || state.video_id.is_empty() || !state.is_playing || state.is_ad {
+                continue;
+            }
+            if !cache.contains_key(&state.video_id) {
+                let url = format!(
+                    "https://sponsor.ajay.app/api/skipSegments?videoID={}&categories=[\"music_offtopic\",\"sponsor\",\"intro\",\"outro\"]",
+                    urlencoding::encode(&state.video_id)
+                );
+                let segs = match client.get(&url).send().await {
+                    Ok(r) if r.status().is_success() => r
+                        .json::<Vec<SbSegment>>()
+                        .await
+                        .unwrap_or_default()
+                        .into_iter()
+                        .filter(|s| s.category == "music_offtopic" || s.category == "sponsor")
+                        .map(|s| s.segment)
+                        .collect(),
+                    _ => Vec::new(),
+                };
+                if cache.len() > 64 {
+                    cache.clear();
+                }
+                cache.insert(state.video_id.clone(), segs);
+                last_skip_to = -1.0;
+            }
+            if let Some(segs) = cache.get(&state.video_id) {
+                for [start, end] in segs {
+                    if state.current_time >= *start && state.current_time < *end - 0.5 && (end - last_skip_to).abs() > 1.0 {
+                        last_skip_to = *end;
+                        exec_ytm_command(&app, json!({ "type": "seek", "time": *end }));
+                        break;
+                    }
+                }
+            }
+        }
+    });
+}
