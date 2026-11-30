@@ -748,12 +748,6 @@ export class WindowManager {
     for (const cb of [...this.lyricsListeners]) cb()
   }
 
-  /** Send to the lyrics view only (cheap path for visualizer frames). */
-  sendToLyrics(channel: string, payload: unknown): void {
-    const wc = this.lyricsView?.webContents
-    if (wc && !wc.isDestroyed() && this.isLyricsOpen()) wc.send(channel, payload)
-  }
-
   openLyrics(): void {
     const win = this.mainWindow
     if (!win || !this.lyricsEnabled) return

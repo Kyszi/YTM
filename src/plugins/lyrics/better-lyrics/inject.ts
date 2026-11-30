@@ -99,7 +99,7 @@ export function betterLyricsBridge(h: BridgeHelpers): void {
   let artUrl = ''
   let artActive = 0
   // Appearance / behaviour options pushed from the settings (see setConfig).
-  let cfg = { wordAnimation: true, scrollSpeed: 7.5, globalOffset: 0, theaterViz: false }
+  let cfg = { wordAnimation: true, scrollSpeed: 7.5, globalOffset: 0 }
   let video: any = null
   let tabRenderer: any = null
   let appLayout: any = null
@@ -465,12 +465,9 @@ export function betterLyricsBridge(h: BridgeHelpers): void {
     if (notify) emit({ type: 'better', value: better })
   }
   const setTheater = (value: boolean): void => {
-    const was = theater
     theater = value
     if (theater && !better) setBetter(true, true)
     applyModes()
-    // Optionally run the audio visualizer along the bottom while in theater mode.
-    if (theater !== was && cfg.theaterViz) emit({ type: 'viz', value: theater })
   }
   toggle.addEventListener('click', () => setBetter(!better, true))
   theaterBtn.addEventListener('click', () => setTheater(!theater))
@@ -749,7 +746,6 @@ export function betterLyricsBridge(h: BridgeHelpers): void {
       blur?: number
       scrollSpeed?: number
       globalOffset?: number
-      theaterViz?: boolean
     }): void {
       if (!config) return
       if (typeof config.better === 'boolean' && config.better !== better) setBetter(config.better, false)
@@ -760,8 +756,7 @@ export function betterLyricsBridge(h: BridgeHelpers): void {
       cfg = {
         wordAnimation: config.wordAnimation === undefined ? cfg.wordAnimation : !!config.wordAnimation,
         scrollSpeed: num(config.scrollSpeed, 2, 14, cfg.scrollSpeed),
-        globalOffset: num(config.globalOffset, -5, 5, cfg.globalOffset),
-        theaterViz: config.theaterViz === undefined ? cfg.theaterViz : !!config.theaterViz
+        globalOffset: num(config.globalOffset, -5, 5, cfg.globalOffset)
       }
       root.classList.toggle('no-words', !cfg.wordAnimation)
       root.style.setProperty('--bl-scale', String(num(config.fontScale, 0.7, 1.6, 1)))

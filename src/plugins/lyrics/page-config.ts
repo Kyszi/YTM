@@ -16,7 +16,6 @@ export interface PageConfig {
   scrollSpeed: number
   /** seconds, -2 .. +2 */
   globalOffset: number
-  theaterViz: boolean
 }
 
 /** The Better Lyrics options as the in-page UI wants them (clamped; stored values are never trusted). */
@@ -27,7 +26,6 @@ export function buildPageConfig(s: Record<string, SettingValue>): PageConfig {
     fontScale: Math.round(num(s.lyricsFont, 70, 160, 100)) / 100,
     blur: num(s.blur, 0, 6, 1.5),
     scrollSpeed: num(s.scrollSpeed, 2, 14, 7),
-    globalOffset: Math.round(num(s.globalOffset, -2, 2, 0) * 100) / 100,
-    theaterViz: s.theaterViz !== false
+    globalOffset: Math.round(num(s.globalOffset, -2, 2, 0) * 100) / 100
   }
 }

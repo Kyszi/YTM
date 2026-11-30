@@ -13,10 +13,8 @@ export const IPC = {
   // page -> main (YTM view relay)
   ytmState: 'ytm:state',
   ytmEditing: 'ytm:editing',
-  ytmViz: 'ytm:viz',
   ytmLyrics: 'ytm:lyrics',
   ytmAction: 'ytm:action',
-  vizFrame: 'viz:frame',
   // renderer -> main
   winMinimize: 'win:minimize',
   winToggleMaximize: 'win:toggle-maximize',
@@ -82,6 +80,5 @@ export const IPC = {
 
 /** CustomEvent names used between the main-world bridge and the isolated preload. */
 export const PAGE_EVENT_STATE = '__ytmd:state'
-export const PAGE_EVENT_VIZ = '__ytmd:viz'
 export const PAGE_EVENT_LYRICS = '__ytmd:lyrics'
 export const PAGE_EVENT_ACTION = '__ytmd:action'

@@ -293,10 +293,6 @@ export interface ShellApi {
     /** Fired each time the palette is (re)opened. */
     onShow(cb: () => void): () => void
   }
-  viz: {
-    /** 32 frequency bands (0..255), ~30 fps, only while the lyrics view + visualizer are active. */
-    onFrame(cb: (bands: number[]) => void): () => void
-  }
   lyrics: {
     getCurrent(): Promise<LyricsPayload>
     onUpdate(cb: (payload: LyricsPayload) => void): () => void

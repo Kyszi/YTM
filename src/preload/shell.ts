@@ -76,9 +76,6 @@ const api: ShellApi = {
     close: () => ipcRenderer.send(IPC.paletteClose),
     onShow: (cb) => subscribe<null>(IPC.paletteShow, () => cb())
   },
-  viz: {
-    onFrame: (cb) => subscribe<number[]>(IPC.vizFrame, cb)
-  },
   lyrics: {
     getCurrent: () => ipcRenderer.invoke(IPC.lyricsGet),
     onUpdate: (cb) => subscribe<LyricsPayload>(IPC.lyricsUpdate, cb),

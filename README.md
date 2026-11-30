@@ -63,7 +63,7 @@ synced lyric line, a click-to-seek bar, and like / skip buttons.
 - **Equalizer and sound**: 10-band EQ with presets, bass boost, volume booster, loudness normalizer, fade in/out, playback speed
   0.5x-2x.
 - **Sleep timer**: 5 minutes to 2 hours or end of track, with a smooth 10 s fade, then pause / minimize / quit.
-- **Audio visualizer**, **SponsorBlock**, **Discord Rich Presence**, **Last.fm / ListenBrainz scrobbling**, **track change
+- **SponsorBlock**, **Discord Rich Presence**, **Last.fm / ListenBrainz scrobbling**, **track change
   notifications**, **system tray**, **resume last song**, **"Are you still listening?" dismissal**.
 - **Other Devices**: shows what you last played on your phone and lets you continue it on the PC.
 - **Google sign-in that works**: *Sign in* opens the real Google sign-in page in its own window, shared with the player, so
@@ -83,7 +83,7 @@ YTM Desktop is built to stay out of your way, especially when it is minimized, i
   media keys and the Stream Deck stay instant. As soon as it pauses, throttling comes back on, and a paused, hidden player costs
   almost nothing.
 - **Everything is demand-driven.** The lyrics render loop runs only while lyrics are visible and changing and stops when the tab
-  is hidden. The visualizer's animation frame loop and its analyser exist only while the visualizer is on. The audio graph's four
+  is hidden. The audio graph's four
   timers (fade, speed, graph check, output device) each exist only while their feature is in use.
 - **No idle polling.** In 1.0 the sleep-timer tick (250 ms) now runs only while a timer is counting down, and the Stream Deck
   pairing status check (1.5 s) runs only while a pairing is armed or waiting for approval. Page-injected checks skip work while
@@ -251,7 +251,6 @@ Every plugin has its own toggle and settings.
 | **Sleep Timer** | Countdown or end of track with a fade-out, then pause / minimize / quit | on |
 | **Global Hotkeys** | Eleven system-wide shortcuts with conflict detection | off |
 | **Equalizer & Volume Booster** | 10-band EQ, presets, bass boost, limited booster | off |
-| **Audio Visualizer** | Frequency bars or wave above the player bar and behind lyrics | off |
 | **SponsorBlock** | Skips non-music sections, optionally intros, outros and sponsors | off |
 | **Track Change Notifications** | Native Windows toast with cover art | off |
 | **Scrobbling** | ListenBrainz and Last.fm; keys stay local and out of backups | off |
@@ -272,7 +271,7 @@ src/
   shared/       types, IPC names, volume math, theme catalog, shortcuts, fuzzy search
   main/         bootstrap, windows, session hardening, settings, providers, security validators, commands, updater
   preload/      shell.ts (UI bridge), ytm-relay.ts + inject/* (in-page player bridge, UA patch)
-  plugins/      stream-deck-api, tray, mini-player, appearance, lyrics, equalizer, visualizer, sleep-timer, discord, ...
+  plugins/      stream-deck-api, tray, mini-player, appearance, lyrics, equalizer, sleep-timer, discord, ...
   renderer/     React + Tailwind: titlebar, settings, lyrics view, palette, mini-player
 stream-deck-plugin/   @elgato/streamdeck plugin (TypeScript, bundled with esbuild)
 tests/                Vitest suites

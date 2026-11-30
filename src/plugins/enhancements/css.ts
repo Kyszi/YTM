@@ -39,6 +39,37 @@ ytmusic-player-bar { pointer-events: auto !important; overscroll-behavior: conta
 #ytmd-status .ytmd-status-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 #ytmd-status.playing .ytmd-status-dot { background: var(--ytm-accent, #3ddc84); box-shadow: 0 0 8px var(--ytm-glow, rgba(61,220,132,.6)); }
 
+/* ---- volume popover: a compact floating card above the speaker button (built by the bridge; the native inline slider is hidden).
+   z-index sits above the player bar, the lyrics theater (6) and the Better / Native pill. */
+.ytmd-volpop {
+  position: fixed; z-index: 2147483000; box-sizing: border-box; width: 44px; padding: 8px 0 10px; display: flex; flex-direction: column; align-items: center; gap: 4px;
+  border-radius: 22px; background: rgba(24,24,28,.94); border: 1px solid rgba(255,255,255,.14); color: #fff;
+  box-shadow: 0 10px 28px rgba(0,0,0,.5), 0 0 0 1px rgba(0,0,0,.25);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  opacity: 0; visibility: hidden; transform: translateY(4px); pointer-events: none;
+  transition: opacity .14s ease, transform .14s ease, visibility 0s linear .14s;
+}
+.ytmd-volpop.open { opacity: 1; visibility: visible; transform: none; pointer-events: auto; transition: opacity .14s ease, transform .14s ease; }
+/* hover bridge: covers the gap down to the button so the pointer can travel up onto the card */
+.ytmd-volpop::after { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 8px; }
+.ytmd-volpop-val { font: 600 11px/1 Roboto, 'Segoe UI', sans-serif; font-variant-numeric: tabular-nums; color: rgba(255,255,255,.75); user-select: none; }
+.ytmd-volpop-track { position: relative; width: 28px; height: 96px; }
+.ytmd-volpop-range {
+  all: unset; box-sizing: border-box; position: absolute; left: 50%; top: 50%; width: 96px; height: 28px; cursor: pointer;
+  transform: translate(-50%, -50%) rotate(-90deg); -webkit-appearance: none; appearance: none; background: transparent;
+}
+.ytmd-volpop-range::-webkit-slider-runnable-track {
+  height: 4px; border-radius: 99px;
+  background: linear-gradient(to right, var(--ytm-accent, #fff) var(--v, 0%), rgba(255,255,255,.22) var(--v, 0%));
+}
+.ytmd-volpop-range::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none; width: 14px; height: 14px; margin-top: -5px; border-radius: 50%; border: 0;
+  background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.5); transition: transform .12s ease;
+}
+.ytmd-volpop-range:hover::-webkit-slider-thumb, .ytmd-volpop-range:active::-webkit-slider-thumb { transform: scale(1.2); }
+.ytmd-volpop-range:focus-visible { outline: 2px solid var(--ytm-accent, #fff); outline-offset: 2px; border-radius: 6px; }
+@media (prefers-reduced-motion: reduce) { .ytmd-volpop, .ytmd-volpop.open { transition: none; } }
+
 /* ---- narrow windows: shed the least important pieces first */
 @media (max-width: 1240px) { .ytmd-bar-btn[data-ytmd-low] { display: none !important; } }
 @media (max-width: 1100px) { .ytmd-quality { display: none !important; } #ytmd-status .ytmd-status-text { display: none; } #ytmd-status { padding: 0 8px; } }

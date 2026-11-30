@@ -38,34 +38,6 @@ export function attachEditingRelay(getContents: () => WebContents | null, onChan
   return () => ipcMain.removeListener(IPC.ytmEditing, handler)
 }
 
-/** Visualizer frames: exactly 32 integers 0..255, from the YouTube view's main frame only. */
-export function parseVizFrame(json: unknown): number[] | null {
-  if (typeof json !== 'string' || json.length > 400) return null
-  try {
-    const arr = JSON.parse(json) as unknown
-    if (!Array.isArray(arr) || arr.length !== 32) return null
-    const out: number[] = []
-    for (const v of arr) {
-      if (typeof v !== 'number' || !Number.isFinite(v)) return null
-      out.push(Math.min(255, Math.max(0, Math.round(v))))
-    }
-    return out
-  } catch {
-    return null
-  }
-}
-
-export function attachVizRelay(getContents: () => WebContents | null, onFrame: (bands: number[]) => void): () => void {
-  const handler = (event: Electron.IpcMainEvent, json: unknown): void => {
-    const wc = getContents()
-    if (!wc || event.sender !== wc || event.senderFrame !== wc.mainFrame) return
-    const frame = parseVizFrame(json)
-    if (frame) onFrame(frame)
-  }
-  ipcMain.on(IPC.ytmViz, handler)
-  return () => ipcMain.removeListener(IPC.ytmViz, handler)
-}
-
 /** Forwards snapshots pushed by the in-page bridge (via the isolated preload) to `onSnapshot`. */
 export function attachStateRelay(
   getContents: () => WebContents | null,

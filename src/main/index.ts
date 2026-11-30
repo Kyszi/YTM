@@ -1,7 +1,7 @@
 import { Menu, app, safeStorage, session } from 'electron'
 import { electronSecretBox } from './security/secret-box'
 import { join } from 'node:path'
-import { APP_NAME, IPC, YTM_PARTITION } from '../shared/constants'
+import { APP_NAME, YTM_PARTITION } from '../shared/constants'
 import { PluginManager } from '../plugins/manager'
 import { builtinPlugins } from '../plugins/registry'
 import type { AppServices } from '../plugins/types'
@@ -21,7 +21,7 @@ import {
 import { PlayerStateStore } from './providers/player-store'
 import { ProviderRegistry } from './providers/registry'
 import { YouTubeMusicProvider } from './providers/youtube-music/adapter'
-import { WebContentsBridge, attachEditingRelay, attachStateRelay, attachVizRelay } from './providers/youtube-music/bridge'
+import { WebContentsBridge, attachEditingRelay, attachStateRelay } from './providers/youtube-music/bridge'
 import { watchSignIn } from './session/auth-handoff'
 import { enableCookiePersistence } from './session/cookie-persistence'
 import { applyUserAgentToSession } from './session/user-agent'
@@ -146,11 +146,9 @@ async function bootstrap(): Promise<void> {
   })
   const stopState = attachStateRelay(() => wm.ytmContents(), (snapshot) => ytm.handleSnapshot(snapshot))
   const stopEditing = attachEditingRelay(() => wm.ytmContents(), (editing) => (wm.ytmEditing = editing))
-  const stopViz = attachVizRelay(() => wm.ytmContents(), (bands) => wm.sendToLyrics(IPC.vizFrame, bands))
   stopRelay = () => {
     stopState()
     stopEditing()
-    stopViz()
   }
 
   const services: AppServices = {

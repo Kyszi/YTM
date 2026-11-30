@@ -17,7 +17,6 @@ import { soundPlugin } from './sound'
 import { sponsorBlockPlugin } from './sponsorblock'
 import { streamDeckApiPlugin } from './stream-deck-api'
 import { trayPlugin } from './tray'
-import { visualizerPlugin } from './visualizer'
 import type { PluginDefinition } from './types'
 
 /** Built-in plugins, statically imported (no runtime code loading). Add new ones here. */
@@ -31,7 +30,6 @@ export const builtinPlugins: PluginDefinition[] = [
   libraryPlugin,
   lyricsPlugin,
   playbackPolishPlugin,
-  visualizerPlugin,
   sleepTimerPlugin,
   soundPlugin,
   sponsorBlockPlugin,
