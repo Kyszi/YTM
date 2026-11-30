@@ -136,6 +136,8 @@ export function sanitizeGeneralPatch(patch: unknown): Partial<GeneralSettings> {
   if (patch.mediaKeys === 'native' || patch.mediaKeys === 'global') out.mediaKeys = patch.mediaKeys
   if (typeof patch.launchAtLogin === 'boolean') out.launchAtLogin = patch.launchAtLogin
   if (typeof patch.checkForUpdates === 'boolean') out.checkForUpdates = patch.checkForUpdates
+  if (typeof patch.hardwareAcceleration === 'boolean') out.hardwareAcceleration = patch.hardwareAcceleration
+  if (typeof patch.blockTelemetry === 'boolean') out.blockTelemetry = patch.blockTelemetry
   return out
 }
 

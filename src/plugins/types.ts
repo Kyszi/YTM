@@ -63,6 +63,8 @@ export interface PluginDefinition {
   name: string
   description: string
   defaultEnabled: boolean
+  /** Start after the music page has loaded instead of before it (integrations that are not needed for the first paint). */
+  deferStart?: boolean
   defaults: PluginSettings
   fields: SettingField[]
   /** Optional: normalize a validated patch before it is stored (e.g. strip path separators). */

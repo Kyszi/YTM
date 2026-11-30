@@ -44,7 +44,12 @@ export function buildBackup(general: GeneralSettings, plugins: KnownPlugin[], no
     version: BACKUP_VERSION,
     exportedAt: now.toISOString(),
     // Launch-at-login is a per-machine choice, not a preference worth sharing.
-    general: { mediaKeys: general.mediaKeys, checkForUpdates: general.checkForUpdates },
+    general: {
+      mediaKeys: general.mediaKeys,
+      checkForUpdates: general.checkForUpdates,
+      hardwareAcceleration: general.hardwareAcceleration,
+      blockTelemetry: general.blockTelemetry
+    },
     plugins: {}
   }
   for (const p of plugins) {

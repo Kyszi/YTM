@@ -100,6 +100,10 @@ export interface GeneralSettings {
   mediaKeys: 'native' | 'global'
   launchAtLogin: boolean
   checkForUpdates: boolean
+  /** GPU rasterisation / compositing. Applied at launch (restart needed); turn off to compare GPU-process cost. */
+  hardwareAcceleration: boolean
+  /** Cancels YouTube's logging / analytics beacons (never playback, history, likes or playlists). Applies immediately. */
+  blockTelemetry: boolean
 }
 
 export interface LyricWord {

@@ -17,6 +17,7 @@ export const scrobblerPlugin: PluginDefinition = {
   description:
     'Records what you listen to after half a track (or 4 minutes) and shows it as "now playing". Keys and tokens stay on this PC and are never included in settings backups. Track title and artist are sent to the service(s) you enable.',
   defaultEnabled: false,
+  deferStart: true,
   defaults: {
     listenbrainzToken: '',
     lastfmApiKey: '',

@@ -20,7 +20,9 @@ export interface AppSettings {
 export const DEFAULT_GENERAL: GeneralSettings = {
   mediaKeys: 'native',
   launchAtLogin: false,
-  checkForUpdates: true
+  checkForUpdates: true,
+  hardwareAcceleration: true,
+  blockTelemetry: true
 }
 
 function defaults(): AppSettings {

@@ -151,6 +151,8 @@ describe('IPC input validation', () => {
       launchAtLogin: true,
       checkForUpdates: false
     })
+    expect(sanitizeGeneralPatch({ hardwareAcceleration: false, blockTelemetry: false })).toEqual({ hardwareAcceleration: false, blockTelemetry: false })
+    expect(sanitizeGeneralPatch({ hardwareAcceleration: 'no', blockTelemetry: 0 })).toEqual({})
     expect(sanitizeGeneralPatch({ mediaKeys: 'rm -rf', launchAtLogin: 'yes', evil: 1, __proto__: { x: 1 } })).toEqual({})
     expect(sanitizeGeneralPatch(null)).toEqual({})
     expect(sanitizeGeneralPatch('x')).toEqual({})
