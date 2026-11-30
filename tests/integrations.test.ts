@@ -232,7 +232,7 @@ describe('backup keeps secrets out', () => {
   it('never exports scrobbling keys, tokens or the session', () => {
     expect(NEVER_EXPORT.scrobbler).toEqual(expect.arrayContaining(['listenbrainzToken', 'lastfmApiKey', 'lastfmSecret', 'lastfmPassword', 'lastfmSession', 'lastfmUser']))
     const backup = buildBackup(
-      { mediaKeys: 'native', launchAtLogin: true, checkForUpdates: true },
+      { mediaKeys: 'native', launchAtLogin: true, checkForUpdates: true, hardwareAcceleration: true, blockTelemetry: true },
       [
         {
           id: 'scrobbler',

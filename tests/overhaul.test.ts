@@ -92,7 +92,7 @@ describe('theme modes and accent override', () => {
 
   it('base CSS carries the glass bar, scrub bar and declutter rules', () => {
     const css = buildBaseCss()
-    expect(css).toContain('backdrop-filter: blur(20px)')
+    expect(css).toContain('backdrop-filter: blur(min(var(--ytmd-glass-blur), 14px))')
     expect(css).toContain('#hover-time-info')
     expect(css).toContain('data-ytmd-hide~="explore"')
     expect(css).toContain('data-ytmd-compact')

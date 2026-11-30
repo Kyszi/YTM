@@ -9,6 +9,7 @@
  * Sandboxed preloads can only require 'electron', so everything is bundled.
  */
 import { ipcRenderer, webFrame } from 'electron'
+import { mediaDevicesPatch } from './inject/media-devices-patch'
 import { uaDataPatch } from './inject/ua-patch'
 import { playerBridge } from './inject/ytm-player-bridge'
 
@@ -43,6 +44,8 @@ if (/(^|\.)(google|youtube)\.com$/.test(host)) {
 }
 
 if (host === 'music.youtube.com') {
+  // First, before any page script: the page's own device enumeration would start Chromium's video-capture service.
+  void webFrame.executeJavaScript(`(${mediaDevicesPatch.toString()})();`)
   void webFrame.executeJavaScript(`(${playerBridge.toString()})();`)
 
   // Is a text field focused? (composedPath reaches into YTM's shadow-DOM search box.)

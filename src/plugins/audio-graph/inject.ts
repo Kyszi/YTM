@@ -6,8 +6,10 @@
  *   source -> bass shelf -> 10 peaking bands -> preamp -> normalizer -> makeup -> fade -> limiter -> analyser -> destination
  *
  * Self-contained (serialized with toString, runs in the page's main world). The graph is only
- * created once something asks for it; "disabling" bypasses processing (an element source can't
- * be detached again).
+ * created while audio is PLAYING and some processing would actually change the sound (a non-flat equalizer, bass or
+ * preamp, normalizer, fades, visualizer); "disabling" afterwards bypasses processing (an element source can't be
+ * detached again). Once built, the context is suspended a few seconds after pause and resumed on play, so a paused
+ * player keeps no audio thread running.
  */
 export function audioGraphBridge(): void {
   const w = window as any
@@ -52,8 +54,10 @@ export function audioGraphBridge(): void {
     if (!sinkId && !sinkLabel) return
     const video = document.querySelector('video') as any
     const md = navigator.mediaDevices
-    if (!md || !md.enumerateDevices) return
-    md.enumerateDevices()
+    // The page's own enumerateDevices is neutralised (see preload/inject/media-devices-patch.ts): use the saved real one.
+    const enumerate: (() => Promise<MediaDeviceInfo[]>) | null = w.__ytmdEnumerateDevices || (md && md.enumerateDevices ? md.enumerateDevices.bind(md) : null)
+    if (!enumerate) return
+    enumerate()
       .then((list) => {
         const outs = list.filter((d) => d.kind === 'audiooutput')
         const hit = outs.find((d) => d.deviceId === sinkId) || (sinkLabel ? outs.find((d) => d.label === sinkLabel) : undefined)
@@ -135,9 +139,6 @@ export function audioGraphBridge(): void {
       nodes = [bass, ...bands, pre, comp, makeup, fade, limiter, analyser]
       hooked = video
       routeOutput()
-      video.addEventListener('play', () => {
-        if (ctx && ctx.state === 'suspended') void ctx.resume()
-      })
       return true
     } catch (err) {
       console.warn('[ytmd-audio] could not build audio graph', err)
@@ -152,7 +153,7 @@ export function audioGraphBridge(): void {
     bands.forEach((b, i) => b.gain.setTargetAtTime(on ? Number(eq.gains[i]) || 0 : 0, t, 0.02))
     bass.gain.setTargetAtTime(on ? Number(eq.bassBoost) || 0 : 0, t, 0.02)
     pre.gain.setTargetAtTime(on ? Math.max(0.1, Number(eq.boost) / 100 || 1) : 1, t, 0.02)
-    if (ctx.state === 'suspended') void ctx.resume()
+    if (ctx.state === 'suspended' && isPlaying()) void ctx.resume()
   }
 
   /**
@@ -194,17 +195,48 @@ export function audioGraphBridge(): void {
     if (v.preservesPitch !== play.keepPitch) v.preservesPitch = play.keepPitch
   }
 
-  const wanted = (): boolean => eq.enabled || viz.enabled || viz.stream || dyn.normalize || dyn.fadeSeconds > 0
+  const isPlaying = (): boolean => {
+    const v = (hooked && hooked.isConnected ? hooked : document.querySelector('video')) as HTMLVideoElement | null
+    return !!v && !v.paused && !v.ended
+  }
+
+  /** Flat equalizer + no bass + unity preamp changes nothing, so it does not justify a Web Audio graph. */
+  const eqActive = (): boolean => eq.enabled && (eq.bassBoost !== 0 || eq.boost !== 100 || eq.gains.some((g) => g !== 0))
+  const wanted = (): boolean => eqActive() || viz.enabled || viz.stream || dyn.normalize || dyn.fadeSeconds > 0
 
   const ensure = (): void => {
     if (!wanted()) return
     const video = document.querySelector('video') as HTMLVideoElement | null
     if (!video) return
-    if (video !== hooked && !build(video)) return
+    // Never build while paused: the graph is created by the first `play` that needs it (see onPlay below).
+    if (video !== hooked && (video.paused || !build(video))) return
     applyEq()
     applyDyn()
     if (viz.enabled || viz.stream) startLoop()
   }
+
+  // Play/pause drive everything: build on the first play that needs the graph, resume it, and suspend it after a short
+  // grace once paused. Media events do not bubble, so one capturing listener on the document sees every <video>.
+  const SUSPEND_GRACE_MS = 10_000
+  let suspendTimer: any = 0
+  const onPlay = (): void => {
+    if (suspendTimer) clearTimeout(suspendTimer)
+    suspendTimer = 0
+    ensure()
+    if (ctx && ctx.state === 'suspended' && hooked) void ctx.resume()
+    applyPlay()
+    syncTimers()
+  }
+  const onPause = (): void => {
+    syncTimers()
+    if (!ctx || suspendTimer) return
+    suspendTimer = setTimeout(() => {
+      suspendTimer = 0
+      if (ctx && ctx.state === 'running' && !isPlaying()) void ctx.suspend().catch(() => undefined)
+    }, SUSPEND_GRACE_MS)
+  }
+  for (const name of ['play', 'playing']) document.addEventListener(name, (e) => e.target instanceof HTMLVideoElement && onPlay(), true)
+  for (const name of ['pause', 'ended', 'emptied']) document.addEventListener(name, (e) => e.target instanceof HTMLVideoElement && onPause(), true)
 
   // ------------------------------------------------------------------ timers (each runs only while its feature is in use)
   /**
@@ -223,15 +255,16 @@ export function audioGraphBridge(): void {
   }
   let watchingDevices = false
   const syncTimers = (): void => {
-    run('fade', dyn.fadeSeconds > 0, fadeTick, 120)
-    run('play', play.active, applyPlay, 700)
-    run('ensure', wanted(), ensure, 2000)
+    // Every timer also needs audio to be playing: a paused player has nothing to fade, re-speed or re-route.
+    const playing = isPlaying()
+    run('fade', playing && dyn.fadeSeconds > 0, fadeTick, 120)
+    run('play', playing && play.active, applyPlay, 700)
     const chosen = !!(sinkId || sinkLabel)
-    run('sink', chosen, routeOutput, 5000)
+    run('sink', playing && chosen, routeOutput, 5000)
     if (chosen && !watchingDevices) {
       watchingDevices = true
       try {
-        navigator.mediaDevices.addEventListener('devicechange', onDeviceChange)
+        (w.__ytmdDeviceListen || navigator.mediaDevices.addEventListener.bind(navigator.mediaDevices))('devicechange', onDeviceChange)
       } catch {
         /* no mediaDevices in this context */
       }
@@ -357,9 +390,22 @@ export function audioGraphBridge(): void {
     window.dispatchEvent(new CustomEvent('__ytmd:viz', { detail: JSON.stringify(out) }))
   }
 
+  let vidEl: HTMLVideoElement | null = null
+  let idleDrawn = false
   const loop = (t: number): void => {
     raf = requestAnimationFrame(loop)
     if (document.hidden || !analyser || !freq) return
+    // Paused audio has nothing to analyse or draw: clear the bars once, then skip all work until playback resumes.
+    if (!vidEl || !vidEl.isConnected) vidEl = document.querySelector('video')
+    if (vidEl && vidEl.paused) {
+      if (!idleDrawn) {
+        idleDrawn = true
+        smooth.fill(0)
+        if (canvas && g2d) g2d.clearRect(0, 0, canvas.width, canvas.height)
+      }
+      return
+    }
+    idleDrawn = false
     analyser.getByteFrequencyData(freq as any)
     draw()
     stream(t)

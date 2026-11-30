@@ -1,5 +1,6 @@
 import { Notification, ipcMain } from 'electron'
-import { execInPage, iife, whenYtmReady } from '../../main/page-injector'
+import { execInPage, iife, whenYtmSettled } from '../../main/page-injector'
+import { allowMediaLabelsFor, setMediaLabelsSticky } from '../../main/security/media-permission'
 import { IPC } from '../../shared/constants'
 import { parsePageAction } from '../enhancements/actions'
 import { READ_AUDIO_OUTPUTS_SCRIPT, parseAudioOutputs } from '../../shared/palette'
@@ -60,11 +61,19 @@ export const soundPlugin: PluginDefinition = {
       execInPage(wc, `${iife(audioGraphBridge)} window.__ytmdAudio.setSink(${JSON.stringify(id)}, ${JSON.stringify(String(s.outputLabel ?? ''))});`)
     }
 
-    const stopReady = whenYtmReady(windows, () => {
+    // A chosen output device is matched by name after device changes, so label access stays on only while one is chosen.
+    const syncLabels = (): void => {
+      const s = ctx.settings.get()
+      setMediaLabelsSticky(!!(s.outputDevice || s.outputLabel))
+    }
+    syncLabels()
+    const stopReady = whenYtmSettled(windows, () => {
+      syncLabels()
       push()
       pushSink()
     })
     ctx.settings.onChange((next, prev) => {
+      syncLabels()
       push()
       if (next.outputDevice !== prev.outputDevice) pushSink()
     })
@@ -83,16 +92,18 @@ export const soundPlugin: PluginDefinition = {
     }
     ipcMain.on(IPC.ytmAction, onAction)
 
-    // One palette entry per audio output. The list is read from the page whenever the palette opens.
+    // One palette entry per audio output. Listing devices is the only thing that makes Chromium enumerate hardware (and
+    // start its capture services), so it never happens at startup: the list is read the first time the palette opens, kept
+    // (names included) and only re-read when it is older than DEVICE_CACHE_MS or the system reports a device change.
+    const DEVICE_CACHE_MS = 5 * 60_000
     let deviceCommands: (() => void) | null = null
-    const stopRefresh = ctx.services.commands.onBeforeList(async () => {
-      const wc = windows.ytmContents()
-      if (!wc || wc.isDestroyed() || wc.isLoading()) return
-      const devices = parseAudioOutputs(await wc.executeJavaScript(READ_AUDIO_OUTPUTS_SCRIPT, true).catch(() => '[]'))
+    let listedAt = 0
+    let cached: { id: string; label: string }[] = []
+    const registerDevices = (): void => {
       const current = String(ctx.settings.get().outputDevice ?? '')
       deviceCommands?.()
       deviceCommands = ctx.services.commands.register(
-        devices.map((d, i) => ({
+        cached.map((d, i) => ({
           id: `audio:output:${i}`,
           group: 'Audio output',
           title: `Audio output: ${d.label}${d.id === current ? '  ✓' : ''}`,
@@ -100,6 +111,18 @@ export const soundPlugin: PluginDefinition = {
           run: () => set({ outputDevice: d.id, outputLabel: d.label })
         }))
       )
+    }
+    const stopRefresh = ctx.services.commands.onBeforeList(async () => {
+      if (cached.length > 0 && Date.now() - listedAt < DEVICE_CACHE_MS) return registerDevices() // fresh enough: no enumeration
+      const wc = windows.ytmContents()
+      if (!wc || wc.isDestroyed() || wc.isLoading()) return
+      allowMediaLabelsFor(10_000) // label access is open only for this one explicit listing
+      const devices = parseAudioOutputs(await wc.executeJavaScript(READ_AUDIO_OUTPUTS_SCRIPT, true).catch(() => '[]'))
+      if (devices.length > 0) {
+        cached = devices
+        listedAt = Date.now()
+      }
+      registerDevices()
     })
 
     const set = (patch: PluginSettings): void => ctx.settings.set(patch)
@@ -117,6 +140,7 @@ export const soundPlugin: PluginDefinition = {
     return () => {
       stopReady()
       stopRefresh()
+      setMediaLabelsSticky(false)
       ipcMain.removeListener(IPC.ytmAction, onAction)
       deviceCommands?.()
       const wc = windows.ytmContents()

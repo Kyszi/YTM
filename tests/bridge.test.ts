@@ -65,8 +65,18 @@ function inject(): { exec: (cmd: unknown) => Promise<any>; snapshot: () => any }
   return w.__ytmd
 }
 
+// The bridge listens on the document (media events do not bubble) and the document outlives each test:
+// remove what an earlier injection registered so one test never hears another's bridge.
+const docListeners: [string, EventListenerOrEventListenerObject, boolean | AddEventListenerOptions | undefined][] = []
+const realAddDocListener = document.addEventListener.bind(document)
+document.addEventListener = ((t: string, l: EventListenerOrEventListenerObject, o?: boolean | AddEventListenerOptions) => {
+  docListeners.push([t, l, o])
+  realAddDocListener(t, l, o)
+}) as typeof document.addEventListener
+
 beforeEach(() => {
   vi.useRealTimers()
+  for (const [t, l, o] of docListeners.splice(0)) document.removeEventListener(t, l, o)
   delete (window as any).__ytmd
 })
 
@@ -145,6 +155,18 @@ describe('player bridge (in-page)', () => {
     expect(events.at(-1).volume).toBe(12)
     video.dispatchEvent(new Event('volumechange')) // nothing changed: no duplicate push
     expect(events.length).toBe(before + 1)
+  })
+
+  it('installs at document start, before <html> exists (the preload runs that early)', () => {
+    const html = document.documentElement
+    document.removeChild(html)
+    try {
+      expect(document.documentElement).toBeNull()
+      expect(() => inject()).not.toThrow()
+      expect((window as any).__ytmd).toBeTruthy()
+    } finally {
+      document.appendChild(html)
+    }
   })
 
   it('reads like state from like-status and falls back to aria-pressed', () => {

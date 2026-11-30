@@ -1,4 +1,4 @@
-import { app, safeStorage, session } from 'electron'
+import { Menu, app, safeStorage, session } from 'electron'
 import { electronSecretBox } from './security/secret-box'
 import { join } from 'node:path'
 import { APP_NAME, IPC, YTM_PARTITION } from '../shared/constants'
@@ -9,7 +9,9 @@ import { registerBuiltinCommands } from './builtin-commands'
 import { CommandRegistry } from './commands'
 import { registerIpc } from './ipc'
 import { DISK_CACHE_BYTES, MEDIA_CACHE_BYTES, cleanUserData, trimCachesIfOversized } from './maintenance'
+import { mediaLabelsAllowed } from './security/media-permission'
 import { registerAssetProtocol, registerAssetScheme } from './security/protocols'
+import { installTelemetryBlocker } from './security/telemetry-block'
 import {
   applyGeneralSettings,
   disableNativeMediaKeys,
@@ -48,6 +50,10 @@ const settings = new SettingsStore(join(userData, 'settings.json'), collectSecre
 if (settings.getGeneral().mediaKeys === 'global') disableNativeMediaKeys()
 else enableNativeMediaSession()
 
+// GPU acceleration can only be switched before 'ready', which is why this is read from the settings file right here and
+// why changing it in Settings needs a restart.
+if (settings.getGeneral().hardwareAcceleration === false) app.disableHardwareAcceleration()
+
 // (The player used to be exempt from background throttling for good, via two global switches. Throttling is now per
 // page and follows playback: see WindowManager.setPlaybackActive. A paused, hidden player costs almost nothing.)
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required')
@@ -75,6 +81,9 @@ let shuttingDown = false
 
 async function bootstrap(): Promise<void> {
   await app.whenReady()
+  // No native menu: every window is frameless, and the shortcuts the app needs (Ctrl+K, F5/Ctrl+R, devtools, media
+  // keys, the user's own hotkeys) are handled by before-input-event and globalShortcut, not by menu accelerators.
+  Menu.setApplicationMenu(null)
   const secretBox = electronSecretBox(safeStorage)
   await settings.unlockSecrets(secretBox)
 
@@ -83,6 +92,9 @@ async function bootstrap(): Promise<void> {
   const ytmSession = session.fromPartition(YTM_PARTITION)
   applyUserAgentToSession(ytmSession)
   stopCookies = enableCookiePersistence(ytmSession)
+  // YouTube's logging beacons are cancelled on the music view's own session (the default session only hosts this app's UI).
+  // The Settings switch is read on every request, so it applies at once.
+  installTelemetryBlocker(ytmSession, () => settings.getGeneral().blockTelemetry !== false)
 
   registerAssetProtocol(userData, [session.defaultSession, ytmSession])
 
@@ -95,12 +107,12 @@ async function bootstrap(): Promise<void> {
   }, 30_000).unref()
 
   // Deny every permission request except the few a music site legitimately needs.
-  // `media` is special: the page must NEVER be able to open the microphone or camera (a request is always denied),
-  // but the *check* answers yes, because that is what makes Chromium reveal audio-output device names, which the
-  // "Audio output" palette commands need. (Verified: getUserMedia -> NotAllowedError, enumerateDevices -> labels.)
+  // `media` is special: the page must NEVER be able to open the microphone or camera (a request is always denied).
+  // The *check* answers yes only while audio-output names are really needed (see security/media-permission.ts): that is
+  // what makes Chromium reveal device labels, and it also keeps the idle player from starting the video-capture service.
   const allowed = new Set(['mediaKeySystem', 'fullscreen', 'clipboard-sanitized-write'])
   ytmSession.setPermissionRequestHandler((_wc, permission, callback) => callback(allowed.has(permission)))
-  ytmSession.setPermissionCheckHandler((_wc, permission) => allowed.has(permission) || permission === 'media')
+  ytmSession.setPermissionCheckHandler((_wc, permission) => allowed.has(permission) || (permission === 'media' && mediaLabelsAllowed()))
   // Our own UI pages (default session) never need any permission.
   session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false))
   session.defaultSession.setPermissionCheckHandler(() => false)
@@ -167,6 +179,19 @@ async function bootstrap(): Promise<void> {
   await plugins.startAll()
   applyGeneralSettings(settings.getGeneral(), services)
   wm.start()
+  // Integrations nobody needs for the first paint (Discord, scrobbler, Stream Deck API) start once the page has loaded.
+  const startDeferred = (): void => void plugins?.startDeferred().catch((err) => console.warn('[plugins] deferred start failed', err))
+  const ytmWc = wm.ytmContents()
+  if (ytmWc) {
+    let started = false
+    const once = (): void => {
+      if (started) return
+      started = true
+      startDeferred()
+    }
+    ytmWc.once('did-finish-load', () => setTimeout(once, 500).unref())
+    setTimeout(once, 10_000).unref() // a page that never finishes loading (offline) must not leave them off
+  } else startDeferred()
 
   app.on('second-instance', () => wm.showMain())
   app.on('activate', () => wm.showMain())

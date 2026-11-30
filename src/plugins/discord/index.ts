@@ -12,6 +12,7 @@ export const discordPlugin: PluginDefinition = {
   description:
     'Show what you are listening to on Discord (title, artist, cover, live progress). Needs your own free Discord Application ID (discord.com/developers/applications). Silent if Discord is not running.',
   defaultEnabled: false,
+  deferStart: true,
   defaults: { clientId: '', showArt: true, showWhenPaused: false, showButton: true },
   fields: [
     { type: 'action', key: 'openPortal', label: 'Open Discord Developer Portal', actionId: 'open-portal', description: 'Opens discord.com/developers/applications in your browser. Press "New Application", name it (that name is what Discord shows as "Listening to …"), then copy its Application ID.' },

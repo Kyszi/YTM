@@ -1,6 +1,6 @@
 import { app, net } from 'electron'
 import { join } from 'node:path'
-import { execInPage, iife, whenYtmReady } from '../../main/page-injector'
+import { execInPage, iife, whenYtmSettled } from '../../main/page-injector'
 import { IDLE_LYRICS, getLyrics, setLyrics } from '../../main/lyrics-state'
 import { sanitizeImageUrl } from '../../main/security/validators'
 import { prepareLines } from '../../shared/lyrics'
@@ -311,7 +311,7 @@ export const lyricsPlugin: PluginDefinition = {
     windows.lyricsEnabled = true
     applyWindowSettings()
     schedule()
-    const stopReady = whenYtmReady(windows, injectPage)
+    const stopReady = whenYtmSettled(windows, injectPage)
     let previousPageUi = pageEnabled()
     ctx.settings.onChange(() => {
       applyWindowSettings()

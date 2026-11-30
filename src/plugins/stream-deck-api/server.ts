@@ -1,7 +1,7 @@
 import { timingSafeEqual } from 'node:crypto'
 import type { IncomingHttpHeaders, IncomingMessage } from 'node:http'
 import type { Duplex } from 'node:stream'
-import { WebSocket, WebSocketServer } from 'ws'
+import type { WebSocket, WebSocketServer } from 'ws'
 import { API_HOST, API_PREFIX } from '../../shared/constants'
 import { parseStep } from '../../shared/volume'
 import { PROGRESS_KEYS } from '../../main/providers/player-store'
@@ -110,6 +110,8 @@ function parseStepBody(body: unknown): number {
 export class ApiServer {
   readonly app: MiniApp
   private wss: WebSocketServer | null = null
+  /** WebSocket.OPEN (1), captured when `ws` is loaded. */
+  private wsOpen = 1
   private unsubscribe: (() => void) | null = null
   private heartbeat: NodeJS.Timeout | null = null
   private progressTimer: NodeJS.Timeout | null = null
@@ -261,7 +263,10 @@ export class ApiServer {
     const address = this.app.server.address()
     this.boundPort = typeof address === 'object' && address ? address.port : this.options.port
 
-    const wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 })
+    // `ws` (~17 ms to load) is only needed once the server is listening, so it is loaded here and not at app startup.
+    const ws = await import('ws')
+    this.wsOpen = ws.WebSocket.OPEN
+    const wss = new ws.WebSocketServer({ noServer: true, maxPayload: 16 * 1024 })
     this.wss = wss
 
     this.app.server.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => {
@@ -331,14 +336,14 @@ export class ApiServer {
   }
 
   private send(ws: WebSocket, type: string, data: unknown): void {
-    if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type, data }))
+    if (ws.readyState === this.wsOpen) ws.send(JSON.stringify({ type, data }))
   }
 
   broadcast(type: string, data: unknown): void {
     if (!this.wss) return
     const payload = JSON.stringify({ type, data })
     for (const client of this.wss.clients) {
-      if (client.readyState === WebSocket.OPEN) client.send(payload)
+      if (client.readyState === this.wsOpen) client.send(payload)
     }
   }
 

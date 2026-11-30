@@ -180,31 +180,36 @@ export function playerBarBridge(describe: (codecs: string) => string): void {
     })
   }
 
-  // Play state and the codec badge follow the <video>'s own events; the heartbeat is only a slow safety net.
-  let hookedVideo: any = null
-  const onMedia = (): void => {
+  // Play state and the codec badge follow the <video>'s own events. Media events do not bubble, but a capturing listener
+  // on the document sees them for whichever <video> the page currently uses: no element hooking, no polling for it.
+  const onMedia = (e?: Event): void => {
+    if (e && e.target && (e.target as Element).tagName !== 'VIDEO') return
     lastQuality = 0
     update()
   }
   const MEDIA_EVENTS = ['play', 'pause', 'ended', 'loadedmetadata', 'emptied']
-  const hookVideo = (): void => {
-    const v = doc.querySelector('video')
-    if (!v || v === hookedVideo) return
-    if (hookedVideo) for (const name of MEDIA_EVENTS) hookedVideo.removeEventListener(name, onMedia)
-    hookedVideo = v
-    for (const name of MEDIA_EVENTS) v.addEventListener(name, onMedia)
-  }
+  for (const name of MEDIA_EVENTS) doc.addEventListener(name, onMedia, true)
+  // The 5 s heartbeat is only a safety net, and a hidden window or a paused player has nothing to refresh
+  // (the media events above wake it up the moment that changes).
   const heartbeat = (): void => {
     if (doc.hidden) return
-    hookVideo()
+    const v = doc.querySelector('video') as HTMLVideoElement | null
+    if (v && v.paused && mounted()) return
     update()
     // update() above already mounts a cluster that went missing (e.g. the player bar was replaced without a page-transition
     // event). If it is still not mounted the bar is not there yet: observe so it is mounted the moment it appears.
     if (!mounted()) watch()
   }
-  const timer = w.setInterval(heartbeat, 5000)
+  let timer = 0
+  const armHeartbeat = (): void => {
+    if (!timer && !doc.hidden) timer = w.setInterval(heartbeat, 5000)
+  }
+  const disarmHeartbeat = (): void => {
+    if (timer) w.clearInterval(timer)
+    timer = 0
+  }
+  armHeartbeat()
   update()
-  hookVideo()
 
   /**
    * ... and three ways to MOUNT that do not depend on timing, so the cluster appears however slowly the page loads:
@@ -267,7 +272,12 @@ export function playerBarBridge(describe: (codecs: string) => string): void {
     w.setTimeout(update, 600)
   }
   const onVisible = (): void => {
-    if (!doc.hidden) onNavigate()
+    if (doc.hidden) {
+      disarmHeartbeat() // hidden or minimized: no timer at all until the window is shown again
+      return
+    }
+    armHeartbeat()
+    onNavigate()
   }
   doc.addEventListener('yt-navigate-finish', onNavigate)
   doc.addEventListener('visibilitychange', onVisible)
@@ -291,9 +301,9 @@ export function playerBarBridge(describe: (codecs: string) => string): void {
       update()
     },
     destroy(): void {
-      w.clearInterval(timer)
+      disarmHeartbeat()
       observer.disconnect()
-      if (hookedVideo) for (const name of MEDIA_EVENTS) hookedVideo.removeEventListener(name, onMedia)
+      for (const name of MEDIA_EVENTS) doc.removeEventListener(name, onMedia, true)
       if (retryTimer) w.clearTimeout(retryTimer)
       if (scheduled) w.clearTimeout(scheduled)
       doc.removeEventListener('click', onBarClick, true)

@@ -132,8 +132,9 @@ export function isDeviceId(v: unknown): v is string {
 
 /** JavaScript for the YouTube Music page: output devices the browser can see (JSON string). */
 export const READ_AUDIO_OUTPUTS_SCRIPT = `(() => {
-  if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return '[]';
-  return navigator.mediaDevices.enumerateDevices()
+  const enumerate = window.__ytmdEnumerateDevices || (navigator.mediaDevices && navigator.mediaDevices.enumerateDevices && navigator.mediaDevices.enumerateDevices.bind(navigator.mediaDevices));
+  if (!enumerate) return '[]';
+  return enumerate()
     .then((list) => JSON.stringify(list.filter((d) => d.kind === 'audiooutput').map((d) => ({ id: d.deviceId, label: d.label }))))
     .catch(() => '[]');
 })()`
