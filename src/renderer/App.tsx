@@ -29,7 +29,7 @@ function useThemeVars(): void {
     const apply = (vars: Record<string, string>): void => {
       for (const k of applied) if (!(k in vars)) root.style.removeProperty(k)
       for (const [k, v] of Object.entries(vars)) {
-        if (/^--color-[a-z0-9-]+$/.test(k)) root.style.setProperty(k, v)
+        if (/^--ytmd-[a-z0-9-]+$/.test(k)) root.style.setProperty(k, v)
       }
       applied = Object.keys(vars)
     }

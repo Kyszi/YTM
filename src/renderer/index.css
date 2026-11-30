@@ -1,13 +1,31 @@
 @import 'tailwindcss';
 
-@theme {
-  --color-bg: #0b0b0f;
-  --color-panel: #14141b;
-  --color-panel-2: #1b1b24;
-  --color-line: #262633;
-  --color-fg: #ecebf3;
-  --color-muted: #8d8ca1;
-  --color-accent: #ff3d5a;
+/*
+ * Shared theme tokens: the same --ytmd-* names the YouTube Music page uses. The main process overwrites them on <html>
+ * when the Appearance plugin changes (see useThemeVars); these are the defaults for before that, and for a disabled plugin.
+ */
+:root {
+  --ytmd-bg-base: #0b0b0f;
+  --ytmd-bg-surface: #14141b;
+  --ytmd-bg-elevated: #1b1b24;
+  --ytmd-bg-gradient: #0b0b0f;
+  --ytmd-accent: #ff3d5a;
+  --ytmd-accent-soft: rgb(255 61 90 / 0.16);
+  --ytmd-accent-glow: rgb(255 61 90 / 0.35);
+  --ytmd-border: #262633;
+  --ytmd-text-primary: #ecebf3;
+  --ytmd-text-muted: #8d8ca1;
+}
+
+/* Tailwind's palette is an alias layer over the tokens, so utilities (bg-panel, text-muted, ...) follow the theme. */
+@theme static {
+  --color-bg: var(--ytmd-bg-base);
+  --color-panel: var(--ytmd-bg-surface);
+  --color-panel-2: var(--ytmd-bg-elevated);
+  --color-line: var(--ytmd-border);
+  --color-fg: var(--ytmd-text-primary);
+  --color-muted: var(--ytmd-text-muted);
+  --color-accent: var(--ytmd-accent);
   --font-sans: 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
 }
 
@@ -51,7 +69,7 @@ body.opaque {
   background-clip: padding-box;
 }
 *:hover::-webkit-scrollbar-thumb {
-  background: #34344a;
+  background: color-mix(in srgb, var(--ytmd-text-primary) 22%, transparent);
   background-clip: padding-box;
 }
 *::-webkit-scrollbar-thumb:hover {
@@ -64,7 +82,7 @@ input[type='range'] {
   appearance: none;
   height: 4px;
   border-radius: 999px;
-  background: linear-gradient(to right, var(--color-accent) var(--fill, 0%), #34344a var(--fill, 0%));
+  background: linear-gradient(to right, var(--color-accent) var(--fill, 0%), color-mix(in srgb, var(--ytmd-text-primary) 22%, transparent) var(--fill, 0%));
   outline: none;
   cursor: pointer;
 }
@@ -74,7 +92,7 @@ input[type='range']::-webkit-slider-thumb {
   height: 12px;
   border-radius: 50%;
   background: #fff;
-  box-shadow: 0 0 0 3px rgb(255 61 90 / 0.25);
+  box-shadow: 0 0 0 3px var(--ytmd-accent-soft);
 }
 
 button:focus-visible,
@@ -112,5 +130,5 @@ input[type='range'].eq-band {
   direction: rtl;
   width: 4px;
   height: 108px;
-  background: #34344a;
+  background: color-mix(in srgb, var(--ytmd-text-primary) 22%, transparent);
 }

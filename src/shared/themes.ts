@@ -318,23 +318,40 @@ export function buildVars(s: AppearanceSettings, ambient?: AmbientColors | null)
   const alpha = Math.round((1 - 0.88 * Math.min(1, base + (theme.glassy ? 0.12 : 0))) * 1000) / 1000
   const glassBlur = Math.round(s.glass * 0.22 + (theme.glassy ? 6 : 0))
 
+  const accentHex = accent.startsWith('#') ? accent : '#ff7a59'
+  const accentGlow = rgba(accentHex, 0.35)
+  const surfaceGlass = rgba(theme.surface, alpha)
+  const elevatedGlass = rgba(theme.surface2, Math.min(1, alpha + 0.08))
+
   const vars: Record<string, string> = {
-    '--ytmd-bg': theme.bg,
+    // ---- The unified token set. Shared by the YouTube page, our own windows (see `toRendererVars`) and custom CSS.
+    '--ytmd-bg-base': theme.bg,
+    '--ytmd-bg-surface': theme.surface,
+    '--ytmd-bg-elevated': theme.surface2,
     '--ytmd-bg-gradient': bgGradient,
+    '--ytmd-accent': accent,
+    '--ytmd-accent-soft': rgba(accentHex, 0.16),
+    '--ytmd-accent-glow': accentGlow,
+    '--ytmd-border': theme.line,
+    '--ytmd-text-primary': theme.fg,
+    '--ytmd-text-muted': theme.muted,
+    // ---- Translucent variants of the surfaces (the "glass" slider), used by the page's bars and panels.
+    '--ytmd-bg-surface-glass': surfaceGlass,
+    '--ytmd-bg-elevated-glass': elevatedGlass,
+    '--ytmd-accent-2': s.accent || (amb ? amb.accent : theme.accent2),
+    // ---- Legacy names, kept so existing custom CSS keeps working. New code should use the tokens above.
+    '--ytmd-bg': theme.bg,
     '--ytmd-surface': theme.surface,
     '--ytmd-surface-2': theme.surface2,
-    '--ytmd-surface-glass': rgba(theme.surface, alpha),
-    '--ytmd-surface-2-glass': rgba(theme.surface2, Math.min(1, alpha + 0.08)),
+    '--ytmd-surface-glass': surfaceGlass,
+    '--ytmd-surface-2-glass': elevatedGlass,
     '--ytmd-line': theme.line,
     '--ytmd-fg': theme.fg,
     '--ytmd-muted': theme.muted,
-    '--ytmd-accent': accent,
-    '--ytmd-accent-2': s.accent || (amb ? amb.accent : theme.accent2),
-    '--ytmd-accent-glow': rgba(accent.startsWith('#') ? accent : '#ff7a59', 0.35),
-    // Public names for custom CSS and the injected player bar / lyrics UI.
     '--ytm-accent': accent,
-    '--ytm-glow': rgba(accent.startsWith('#') ? accent : '#ff7a59', 0.35),
-    '--ytm-surface': s.glass > 0 ? rgba(theme.surface, alpha) : theme.surface,
+    '--ytm-glow': accentGlow,
+    '--ytm-surface': s.glass > 0 ? surfaceGlass : theme.surface,
+    // ---- Effect knobs.
     '--ytmd-font-scale': String(s.fontScale / 100),
     '--ytmd-blur': `${s.blur}px`,
     '--ytmd-dim': String(s.dim / 100),
@@ -359,17 +376,31 @@ export function buildFlags(s: AppearanceSettings): Record<string, string> {
   }
 }
 
-/** The subset our own React windows use (Tailwind theme colors). */
+/** Token names our own windows receive (the same `--ytmd-*` names the YouTube page uses). */
+export const RENDERER_VARS = [
+  '--ytmd-bg-base',
+  '--ytmd-bg-surface',
+  '--ytmd-bg-elevated',
+  '--ytmd-bg-gradient',
+  '--ytmd-ambient-a',
+  '--ytmd-ambient-b',
+  '--ytmd-ambient-c',
+  '--ytmd-accent',
+  '--ytmd-accent-soft',
+  '--ytmd-accent-glow',
+  '--ytmd-border',
+  '--ytmd-text-primary',
+  '--ytmd-text-muted'
+] as const
+
+/**
+ * The subset our own React windows use. Same names as the page: the renderer stylesheet maps its Tailwind
+ * `--color-*` palette onto them, so a theme change reaches the settings window, title bar and the page identically.
+ */
 export function toRendererVars(vars: Record<string, string>): Record<string, string> {
-  return {
-    '--color-bg': vars['--ytmd-bg'],
-    '--color-panel': vars['--ytmd-surface'],
-    '--color-panel-2': vars['--ytmd-surface-2'],
-    '--color-line': vars['--ytmd-line'],
-    '--color-fg': vars['--ytmd-fg'],
-    '--color-muted': vars['--ytmd-muted'],
-    '--color-accent': vars['--ytmd-accent']
-  }
+  const out: Record<string, string> = {}
+  for (const name of RENDERER_VARS) out[name] = vars[name]
+  return out
 }
 
 /**
@@ -379,63 +410,146 @@ export function toRendererVars(vars: Record<string, string>): Record<string, str
  */
 export function buildBaseCss(): string {
   return `
-html, body { background: transparent !important; color: var(--ytmd-fg); }
-ytmusic-app, ytmusic-app-layout, ytmusic-app-layout > #content, #layout, #content, #main-panel,
-ytmusic-browse-response, ytmusic-search-page, ytmusic-player-page, ytmusic-section-list-renderer,
-ytmusic-tabbed-search-results-renderer, ytmusic-two-column-browse-results-renderer, ytmusic-playlist-shelf-renderer,
-ytmusic-shelf-renderer, ytmusic-carousel-shelf-renderer, ytmusic-immersive-header-renderer, ytmusic-detail-header-renderer {
-  background: transparent !important;
-  background-color: transparent !important;
-}
+/* ============================================================================================================
+   1. TOKEN BRIDGE. YouTube Music hardcodes #030303 / #212121 (and #181818, #333) as custom properties on <html> /
+      ytmusic-app, then reads them everywhere. Re-pointing the properties themes every component that uses them, with
+      no selector chains to maintain. Each value is a --ytmd-* token, so a theme switch is a setProperty on <html>.
+   ============================================================================================================ */
 html, ytmusic-app, ytmusic-app-layout {
-  --ytmusic-background: var(--ytmd-bg) !important;
+  /* page + palette: black4 = #030303, black1 = #212121, black2 = #181818 */
+  --ytmusic-background: var(--ytmd-bg-base) !important;
+  --ytmusic-player-page-background: var(--ytmd-bg-base) !important;
+  --ytmusic-detail-header: var(--ytmd-bg-base) !important;
   --ytmusic-general-background-a: transparent !important;
   --ytmusic-general-background-b: transparent !important;
   --ytmusic-general-background-c: transparent !important;
-  --ytmusic-nav-bar: var(--ytmd-surface-glass) !important;
-  --ytmusic-player-bar-background: var(--ytmd-surface-glass) !important;
-  --yt-spec-base-background: var(--ytmd-bg) !important;
-  --yt-spec-raised-background: var(--ytmd-surface-2-glass) !important;
-  --yt-spec-menu-background: var(--ytmd-surface-2) !important;
-  --yt-spec-text-primary: var(--ytmd-fg) !important;
-  --yt-spec-text-secondary: var(--ytmd-muted) !important;
+  --ytmusic-color-black4: var(--ytmd-bg-base) !important;
+  --ytmusic-color-black2: var(--ytmd-bg-surface) !important;
+  --ytmusic-color-black1: var(--ytmd-bg-elevated) !important;
+  --ytmusic-brand-background-solid: var(--ytmd-bg-elevated) !important;
+  /* chrome */
+  --ytmusic-nav-bar: var(--ytmd-bg-surface-glass) !important;
+  --ytmusic-player-bar-background: var(--ytmd-bg-surface-glass) !important;
+  --ytmusic-search-background: var(--ytmd-bg-elevated-glass) !important;
+  --ytmusic-search-bar-background-bauhaus: var(--ytmd-bg-elevated-glass) !important;
+  --ytmusic-search-border: var(--ytmd-border) !important;
+  --ytmusic-search-bar-border-bauhaus: var(--ytmd-border) !important;
+  /* menus, dropdowns, dialogs, panels */
+  --ytmusic-menu-popup-background: var(--ytmd-bg-elevated) !important;
+  --ytmusic-dropdown-background: var(--ytmd-bg-elevated) !important;
+  --ytmusic-dialog-background-color: var(--ytmd-bg-elevated) !important;
+  --ytmusic-footer-background: var(--ytmd-bg-surface) !important;
+  --ytmusic-alert-with-actions-background: var(--ytmd-bg-surface) !important;
+  --ytmusic-multiselect-form-footer-background: var(--ytmd-bg-surface) !important;
+  --ytmusic-horizontal-action-card-background: var(--ytmd-bg-surface) !important;
+  --ytmusic-item-section-info-panel-overview-background: var(--ytmd-bg-elevated) !important;
+  --ytmusic-dropdown-item-hover-background: var(--ytmd-accent-soft) !important;
+  --ytmusic-dropdown-border-color: var(--ytmd-border) !important;
+  /* hover / focus / chips */
+  --ytmusic-guide-hover: color-mix(in srgb, var(--ytmd-text-primary) 10%, transparent) !important;
+  --ytmusic-menu-item-focus-background-color: var(--ytmd-accent-soft) !important;
+  --ytmusic-menu-renderer-button-hover-background: color-mix(in srgb, var(--ytmd-text-primary) 10%, transparent) !important;
+  --ytmusic-responsive-list-item-hover-background: color-mix(in srgb, var(--ytmd-text-primary) 7%, transparent) !important;
+  --ytmusic-search-suggestion-focus-active-background: var(--ytmd-accent-soft) !important;
+  --ytmusic-badge-chip-background: color-mix(in srgb, var(--ytmd-text-primary) 10%, transparent) !important;
+  --ytmusic-badge-chip-inactive-hover: color-mix(in srgb, var(--ytmd-text-primary) 18%, transparent) !important;
+  --ytmusic-explore-chip-background: color-mix(in srgb, var(--ytmd-text-primary) 13%, transparent) !important;
+  /* lines + text + accent */
+  --ytmusic-divider: var(--ytmd-border) !important;
+  --ytmusic-guide-divider: var(--ytmd-border) !important;
+  --ytmusic-ten-percent-layer: var(--ytmd-border) !important;
+  --ytmusic-color-white1: var(--ytmd-text-primary) !important;
+  --ytmusic-text-primary: var(--ytmd-text-primary) !important;
+  --ytmusic-text-secondary: var(--ytmd-text-muted) !important;
+  --ytmusic-call-to-action: var(--ytmd-accent) !important;
+  --ytmusic-playback-progress-color: var(--ytmd-accent) !important;
+  --ytmusic-static-brand-red: var(--ytmd-accent) !important;
+  --yt-spec-base-background: var(--ytmd-bg-base) !important;
+  --yt-spec-raised-background: var(--ytmd-bg-elevated-glass) !important;
+  --yt-spec-menu-background: var(--ytmd-bg-elevated) !important;
+  --yt-spec-text-primary: var(--ytmd-text-primary) !important;
+  --yt-spec-text-secondary: var(--ytmd-text-muted) !important;
   --yt-spec-call-to-action: var(--ytmd-accent) !important;
   --yt-spec-static-brand-red: var(--ytmd-accent) !important;
-  --yt-spec-10-percent-layer: var(--ytmd-line) !important;
-  --ytmusic-color-white1: var(--ytmd-fg) !important;
-  --ytmusic-text-primary: var(--ytmd-fg) !important;
-  --ytmusic-text-secondary: var(--ytmd-muted) !important;
+  --yt-spec-10-percent-layer: var(--ytmd-border) !important;
   --paper-slider-active-color: var(--ytmd-accent) !important;
   --paper-slider-knob-color: var(--ytmd-accent) !important;
   --paper-slider-knob-start-color: var(--ytmd-accent) !important;
   --paper-progress-active-color: var(--ytmd-accent) !important;
-  --paper-slider-secondary-color: var(--ytmd-line) !important;
+  --paper-slider-secondary-color: var(--ytmd-border) !important;
 }
-/* One backdrop blur per bar. The wrappers that used to blur as well sat on the same pixels and only stacked GPU layers. */
-#nav-bar-background, #player-bar-background, ytmusic-nav-bar, ytmusic-player-bar,
+
+/* ============================================================================================================
+   2. SURFACES. Belt and braces for the elements that paint a solid color themselves (measured on the live page:
+      body, #nav-bar-background, #guide-wrapper, #mini-guide-background, #player-bar-background, #suggestion-list,
+      #player-page). User-origin !important beats the page's own rules, so each group is one flat selector list and
+      no rule needs a deeper chain than the element it themes.
+   ============================================================================================================ */
+html, body { background: transparent !important; color: var(--ytmd-text-primary); }
+
+/* 2a. Page canvas: transparent, so the fixed ambient layer (section 3) shows through every route. */
+ytmusic-app, ytmusic-app-layout, ytmusic-app-layout > #content, #layout, #content, #main-panel, #player-page,
+ytmusic-browse-response, ytmusic-search-page, ytmusic-player-page, ytmusic-section-list-renderer,
+ytmusic-tabbed-search-results-renderer, ytmusic-two-column-browse-results-renderer, ytmusic-playlist-shelf-renderer,
+ytmusic-shelf-renderer, ytmusic-carousel-shelf-renderer, ytmusic-immersive-header-renderer, ytmusic-detail-header-renderer,
+ytmusic-responsive-header-renderer, ytmusic-header-renderer, ytmusic-item-section-renderer, ytmusic-chip-cloud-renderer,
+ytmusic-guide-renderer, #guide-content, ytmusic-guide-section-renderer, ytmusic-search-box {
+  background: transparent !important;
+  background-color: transparent !important;
+}
+
+/* 2b. Chrome: header, sidebar (full + mini rail) and player bar share one translucent surface and one border. */
+#nav-bar-background, #guide-wrapper, #mini-guide-background, #player-bar-background,
+ytmusic-nav-bar, ytmusic-player-bar,
 ytmusic-app-layout > [slot='player-bar'], ytmusic-app-layout > [slot='nav-bar'] {
-  background: var(--ytmd-surface-glass) !important;
-  border-color: var(--ytmd-line) !important;
+  background: var(--ytmd-bg-surface-glass) !important;
+  border-color: var(--ytmd-border) !important;
 }
+#nav-bar-divider { background: var(--ytmd-border) !important; }
+/* One backdrop blur per bar. The wrappers that used to blur as well sat on the same pixels and only stacked GPU layers. */
 ytmusic-nav-bar, ytmusic-player-bar {
   -webkit-backdrop-filter: blur(min(var(--ytmd-glass-blur), 12px));
   backdrop-filter: blur(min(var(--ytmd-glass-blur), 12px));
 }
-/* Panels, menus and dialogs: a denser translucent surface instead of a live blur of whatever is behind them. */
-ytmusic-player-page #side-panel, ytmusic-player-queue, ytmusic-tabs, tp-yt-paper-dialog, ytmusic-menu-popup-renderer,
-tp-yt-iron-dropdown #contentWrapper, ytmusic-search-suggestions-section {
-  background: color-mix(in srgb, var(--ytmd-surface-2) 90%, transparent) !important;
+
+/* 2c. Search box, filter chips and every floating layer (dropdowns, hover menus, suggestions, dialogs, panels):
+       a dense surface instead of a live blur of whatever is behind. */
+ytmusic-search-box #input-box, ytmusic-search-box #suggestion-list {
+  background: var(--ytmd-bg-elevated-glass) !important;
+  border-color: var(--ytmd-border) !important;
 }
-ytmusic-responsive-list-item-renderer:hover, ytmusic-two-row-item-renderer:hover { background: var(--ytmd-surface-glass) !important; }
+ytmusic-av-toggle .av-toggle { background: var(--ytmd-bg-elevated) !important; }
+ytmusic-av-toggle button:not([aria-pressed='true']) { background: transparent !important; }
+ytmusic-chip-cloud-chip-renderer a { background: var(--ytmusic-badge-chip-background) !important; }
+ytmusic-chip-cloud-chip-renderer[is-selected] a { background: var(--ytmd-accent-soft) !important; box-shadow: inset 0 0 0 1px var(--ytmd-accent); }
+ytmusic-player-page #side-panel, ytmusic-player-queue, ytmusic-tabs, tp-yt-paper-dialog, ytmusic-menu-popup-renderer, ytmusic-popup-container tp-yt-paper-listbox,
+ytmusic-dropdown-renderer tp-yt-paper-listbox, tp-yt-iron-dropdown #contentWrapper, ytmusic-search-suggestions-section, #suggestion-list,
+ytmusic-player-expanding-menu, ytmusic-info-panel-overview-view-model {
+  background: color-mix(in srgb, var(--ytmd-bg-elevated) 92%, transparent) !important;
+  border-color: var(--ytmd-border) !important;
+}
+
+/* 2d. Hover states and accent glow. */
+ytmusic-responsive-list-item-renderer:hover, ytmusic-two-row-item-renderer:hover { background: var(--ytmd-bg-surface-glass) !important; }
 ytmusic-player-bar .play-pause-button, ytmusic-player-bar #like-button-renderer { filter: drop-shadow(0 0 6px var(--ytmd-accent-glow)); }
 
 html {
   transition: --ytmd-ambient-a 1.6s ease, --ytmd-ambient-b 1.6s ease, --ytmd-ambient-c 1.6s ease;
 }
-/* User-origin styles lose to the page's own normal rules, so the layers use !important. */
-#ytmd-bg { position: fixed !important; inset: 0 !important; z-index: -2 !important; overflow: hidden !important; background: var(--ytmd-bg) !important; pointer-events: none !important; }
+/* ============================================================================================================
+   3. FIXED AMBIENT LAYER. One viewport-sized layer pinned behind the scrolling page (z-index -2; the page canvas is
+      transparent, section 2a). It never moves with the content, and it is its own compositor layer (contain +
+      will-change), so the gradient is rasterized once and scrolling never repaints it. A theme change or an album
+      crossfade only swaps the custom properties it reads.
+   ============================================================================================================ */
+#ytmd-bg {
+  position: fixed !important; inset: 0 !important; z-index: -2 !important; overflow: hidden !important; pointer-events: none !important;
+  background: var(--ytmd-bg-base) !important;
+  contain: strict !important; isolation: isolate !important; transform: translateZ(0) !important;
+}
 #ytmd-bg .ytmd-grad {
   position: absolute !important; inset: -12% !important; background: var(--ytmd-bg-gradient) !important;
+  will-change: transform !important; backface-visibility: hidden !important;
   animation: ytmd-drift 42s ease-in-out infinite alternate !important; animation-play-state: var(--ytmd-animate, paused) !important;
 }
 #ytmd-bg .ytmd-img {
@@ -458,7 +572,7 @@ html[data-ytmd-scale] { font-size: calc(var(--ytmd-base-font, 16px) * var(--ytmd
 /* ---------- floating glass player bar */
 html[data-ytmd-bar="glass"] ytmusic-player-bar {
   left: 12px !important; right: 12px !important; bottom: 10px !important; width: auto !important;
-  border-radius: 18px !important; border: 1px solid var(--ytmd-line) !important; overflow: visible !important;
+  border-radius: 18px !important; border: 1px solid var(--ytmd-border) !important; overflow: visible !important;
   background: var(--ytm-surface) !important;
   -webkit-backdrop-filter: blur(min(var(--ytmd-glass-blur), 14px)) !important; backdrop-filter: blur(min(var(--ytmd-glass-blur), 14px)) !important;
   box-shadow: 0 8px 24px rgba(0,0,0,.42), 0 0 32px -12px var(--ytm-glow) !important;
@@ -475,7 +589,7 @@ ytmusic-player-bar #progress-bar:hover { --paper-slider-height: 8px; }
 ytmusic-player-bar #progress-bar #sliderBar, ytmusic-player-bar #progress-bar #progressContainer { border-radius: 99px; }
 ytmusic-player-bar #hover-time-info {
   background: rgba(20,20,24,.82) !important; color: #fff !important; padding: 3px 8px !important; border-radius: 8px !important;
-  font-size: 12px !important; font-variant-numeric: tabular-nums; border: 1px solid var(--ytmd-line);
+  font-size: 12px !important; font-variant-numeric: tabular-nums; border: 1px solid var(--ytmd-border);
   pointer-events: none;
 }
 
@@ -509,7 +623,7 @@ html[data-ytmd-bar="glass"] ytmusic-guide-renderer #guide-content { padding-bott
    scrollbar-width is not "auto", Chromium ignores every ::-webkit-scrollbar rule, so these standard properties are
    what has to be overridden (a user-origin !important beats the page's own value). */
 * { scrollbar-width: thin !important; scrollbar-color: transparent transparent !important; }
-*:hover { scrollbar-color: color-mix(in srgb, var(--ytmd-fg) 30%, transparent) transparent !important; }
+*:hover { scrollbar-color: color-mix(in srgb, var(--ytmd-text-primary) 30%, transparent) transparent !important; }
 
 /* ---------- filter chips (Up Next, home): no scrollbar underneath, room on the right so the last chip is never cut
    off, a soft fade as the hint that there is more, and smooth scrolling (the wheel is mapped by the page script) */

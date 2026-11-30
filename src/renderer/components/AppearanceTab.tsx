@@ -234,8 +234,9 @@ export function AppearanceTab(): React.JSX.Element {
           </div>
           <CssEditor value={s.customCss} />
           <p className="mt-1 text-[11px] text-muted">
-            Theme variables you can use: <code>--ytmd-bg</code>, <code>--ytmd-surface</code>, <code>--ytmd-accent</code>,{' '}
-            <code>--ytmd-fg</code>, <code>--ytmd-muted</code>.
+            Theme variables you can use: <code>--ytmd-bg-base</code>, <code>--ytmd-bg-surface</code>, <code>--ytmd-bg-elevated</code>,{' '}
+            <code>--ytmd-bg-gradient</code>, <code>--ytmd-accent</code>, <code>--ytmd-accent-soft</code>, <code>--ytmd-accent-glow</code>,{' '}
+            <code>--ytmd-border</code>, <code>--ytmd-text-primary</code>, <code>--ytmd-text-muted</code>.
           </p>
         </div>
       </fieldset>
