@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
@@ -14,6 +14,26 @@ describe('shell tuning settings', () => {
     const g = new SettingsStore(f).getGeneral()
     expect(g.hardwareAcceleration).toBe(true)
     expect(g.blockTelemetry).toBe(true)
+  })
+
+  it('a file saved with a UTF-8 byte-order mark is read normally and nothing is lost', () => {
+    const f = join(mkdtempSync(join(tmpdir(), 'ytmd-')), 'settings.json')
+    const body = { version: 2, general: { mediaKeys: 'global' }, plugins: { appearance: { settings: { theme: 'obsidian', accent: '#9a238a' } } } }
+    writeFileSync(f, '﻿' + JSON.stringify(body))
+    const store = new SettingsStore(f)
+    expect(store.getGeneral().mediaKeys).toBe('global')
+    expect(store.getPlugin('appearance').settings?.accent).toBe('#9a238a')
+  })
+
+  it('an unreadable file starts fresh but is kept as settings.unreadable.json, not overwritten', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ytmd-'))
+    const f = join(dir, 'settings.json')
+    writeFileSync(f, '{broken json with my precious theme')
+    const store = new SettingsStore(f)
+    expect(store.getGeneral().blockTelemetry).toBe(true)
+    await store.flush()
+    expect(readFileSync(join(dir, 'settings.unreadable.json'), 'utf8')).toBe('{broken json with my precious theme')
+    expect(existsSync(f)).toBe(true)
   })
 
   it('a stored choice is kept', () => {
