@@ -26,13 +26,27 @@ describe('isStillListeningDialog', () => {
 
 describe('the in-page dismisser', () => {
   let clicks: string[]
+  // The bridge listens on the document (media events do not bubble); the document outlives each test, so remove them.
+  const docListeners: [string, EventListenerOrEventListenerObject, boolean | AddEventListenerOptions | undefined][] = []
+  const realAdd = document.addEventListener.bind(document)
   beforeEach(() => {
     vi.useFakeTimers()
     clicks = []
     document.body.innerHTML = '<video></video>'
     delete (window as unknown as Record<string, unknown>)['__ytmdPolish']
+    document.addEventListener = ((t: string, l: EventListenerOrEventListenerObject, o?: boolean | AddEventListenerOptions) => {
+      docListeners.push([t, l, o])
+      realAdd(t, l, o)
+    }) as typeof document.addEventListener
   })
-  afterEach(() => vi.useRealTimers())
+  afterEach(() => {
+    for (const [t, l, o] of docListeners.splice(0)) document.removeEventListener(t, l, o)
+    document.addEventListener = realAdd
+    vi.useRealTimers()
+  })
+  const video = (): HTMLVideoElement => document.querySelector('video') as HTMLVideoElement
+  /** The idle prompt pauses playback: that `pause` is what makes the bridge look for the dialog. */
+  const pause = (): void => void video().dispatchEvent(new Event('pause'))
 
   const inject = (): void => {
     new Function(`(${polishBridge.toString()})(${pickConfirmIndex.toString()}, ${isStillListeningDialog.toString()});`)()
@@ -46,7 +60,10 @@ describe('the in-page dismisser', () => {
     for (const label of buttons) {
       const b = document.createElement('button')
       b.textContent = label
-      b.addEventListener('click', () => clicks.push(label))
+      b.addEventListener('click', () => {
+        clicks.push(label)
+        d.remove() // a real prompt closes once answered
+      })
       d.appendChild(b)
     }
     Object.defineProperty(d, 'innerText', { get: () => d.textContent })
@@ -56,7 +73,8 @@ describe('the in-page dismisser', () => {
   it('presses "keep going" on the idle prompt', async () => {
     inject()
     dialog('ytmusic-you-there-renderer', 'Are you still listening?', ['No', 'Yes'])
-    await vi.advanceTimersByTimeAsync(4100)
+    pause()
+    await vi.advanceTimersByTimeAsync(2100)
     expect(clicks).toEqual(['Yes'])
   })
 
@@ -64,6 +82,7 @@ describe('the in-page dismisser', () => {
     inject()
     dialog('yt-confirm-dialog-renderer', 'Delete this playlist?', ['Delete', 'Cancel'])
     dialog('yt-confirm-dialog-renderer', 'Sign out of YouTube Music?', ['Sign out', 'Cancel'])
+    pause()
     await vi.advanceTimersByTimeAsync(9000)
     expect(clicks).toEqual([])
   })
@@ -72,6 +91,7 @@ describe('the in-page dismisser', () => {
     inject()
     dialog('yt-confirm-dialog-renderer', 'Your music is playing on another device. Continue listening here?', ['Cancel', 'Continue'])
     dialog('ytmusic-you-there-renderer', 'Playing on another device', ['Dismiss', 'Resume'])
+    pause()
     await vi.advanceTimersByTimeAsync(9000)
     expect(clicks).toEqual([])
   })
@@ -79,7 +99,8 @@ describe('the in-page dismisser', () => {
   it('answers a plain confirm dialog only when its text is the idle question', async () => {
     inject()
     dialog('yt-confirm-dialog-renderer', 'Continue watching?', ['No', 'Yes'])
-    await vi.advanceTimersByTimeAsync(4100)
+    pause()
+    await vi.advanceTimersByTimeAsync(2100)
     expect(clicks).toEqual(['Yes'])
   })
 
@@ -87,9 +108,23 @@ describe('the in-page dismisser', () => {
     inject()
     ;(window as unknown as { __ytmdPolish: { enabled: boolean } }).__ytmdPolish.enabled = false
     dialog('ytmusic-you-there-renderer', 'Are you still listening?', ['Yes'])
+    pause()
     await vi.advanceTimersByTimeAsync(9000)
     expect(clicks).toEqual([])
-    // two intervals (check + activity clock) and nothing that fires on DOM changes
-    expect(vi.getTimerCount()).toBe(2)
+    // nothing is scheduled while paused, and nothing fires on DOM changes
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('has no timer at all until audio plays, then one slow fallback that stops again on pause', async () => {
+    inject()
+    expect(vi.getTimerCount()).toBe(0)
+    video().dispatchEvent(new Event('play'))
+    expect(vi.getTimerCount()).toBe(1)
+    dialog('ytmusic-you-there-renderer', 'Are you still listening?', ['Yes'])
+    await vi.advanceTimersByTimeAsync(10_100)
+    expect(clicks).toEqual(['Yes'])
+    pause()
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(vi.getTimerCount()).toBe(0)
   })
 })

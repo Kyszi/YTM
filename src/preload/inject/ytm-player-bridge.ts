@@ -11,8 +11,8 @@
  *    player-bar coordinates.
  *  - Every DOM interaction has an ordered list of selector fallbacks, so a YTM
  *    markup change degrades one feature instead of breaking everything.
- *  - Push state immediately on media events (no polling loop). The only timer
- *    is a cheap 1.5 s "did the <video>/player bar get replaced?" re-hook check.
+ *  - Push state immediately on media events (document-level capture listeners) and
+ *    player-bar mutations. There is no polling timer at all.
  *  - Volume is ALWAYS an integer 0..100 (movie_player's native scale).
  */
 export function playerBridge(): void {
@@ -257,48 +257,45 @@ export function playerBridge(): void {
   }
 
   // ------------------------------------------------------------------ hooks
-  let hookedVideo: HTMLVideoElement | null = null
+  // Media events do not bubble, but a capturing listener on the document receives them for whichever <video> the page
+  // is using right now, including one that YouTube Music replaces later. Nothing has to poll for a new element.
+  const MEDIA_EVENTS = [
+    'play',
+    'pause',
+    'playing',
+    'ended',
+    'volumechange',
+    'loadedmetadata',
+    'durationchange',
+    'emptied',
+    'seeked',
+    'timeupdate'
+  ]
+  // `timeupdate` fires ~4x a second; the position is extrapolated by the UI between pushes, so 2 per second is
+  // enough at normal speed (kept at 4 when the speed is not 1x, where extrapolation at 1x would drift).
+  let lastTimeUpdate = 0
+  const onMediaEvent = (e: Event): void => {
+    const v = e.target as HTMLVideoElement | null
+    if (!v || v.tagName !== 'VIDEO') return
+    const name = e.type
+    if (name === 'timeupdate') {
+      const now = performance.now()
+      if (now - lastTimeUpdate < (v.playbackRate === 1 ? 480 : 230)) return
+      lastTimeUpdate = now
+    }
+    emit()
+    if (name === 'loadedmetadata' || name === 'emptied' || name === 'durationchange') lateRefresh()
+  }
+  for (const name of MEDIA_EVENTS) document.addEventListener(name, onMediaEvent, true)
+
+  // The player bar is observed (for like-status / title changes) once it exists. Until it does, ONE observer waits for
+  // it and then disconnects itself; a later page transition re-checks, in case the bar element was replaced.
   let observedBar: Element | null = null
   let barObserver: MutationObserver | null = null
+  let waitForBar: MutationObserver | null = null
   let barTimer: any = null
 
-  const hookVideo = (): void => {
-    const v = getVideo()
-    if (!v || v === hookedVideo) return
-    hookedVideo = v
-    const events = [
-      'play',
-      'pause',
-      'playing',
-      'ended',
-      'volumechange',
-      'loadedmetadata',
-      'durationchange',
-      'emptied',
-      'seeked',
-      'timeupdate'
-    ]
-    // `timeupdate` fires ~4x a second; the position is extrapolated by the UI between pushes, so 2 per second is
-    // enough at normal speed (kept at 4 when the speed is not 1x, where extrapolation at 1x would drift).
-    let lastTimeUpdate = 0
-    for (const name of events) {
-      v.addEventListener(name, () => {
-        if (name === 'timeupdate') {
-          const now = performance.now()
-          if (now - lastTimeUpdate < (v.playbackRate === 1 ? 480 : 230)) return
-          lastTimeUpdate = now
-        }
-        emit()
-        if (name === 'loadedmetadata' || name === 'emptied' || name === 'durationchange') lateRefresh()
-      })
-    }
-    emit(true)
-    lateRefresh()
-  }
-
-  const hookBar = (): void => {
-    const bar = document.querySelector('ytmusic-player-bar')
-    if (!bar || bar === observedBar) return
+  const attachBar = (bar: Element): void => {
     observedBar = bar
     if (barObserver) barObserver.disconnect()
     barObserver = new MutationObserver(() => {
@@ -306,6 +303,25 @@ export function playerBridge(): void {
       barTimer = setTimeout(() => emit(), 60)
     })
     barObserver.observe(bar, { attributes: true, characterData: true, childList: true, subtree: true })
+    emit()
+  }
+
+  const hookBar = (): void => {
+    if (observedBar && observedBar.isConnected) return
+    const bar = document.querySelector('ytmusic-player-bar')
+    if (bar) {
+      attachBar(bar)
+      return
+    }
+    if (waitForBar) return
+    waitForBar = new MutationObserver(() => {
+      const found = document.querySelector('ytmusic-player-bar')
+      if (!found) return
+      if (waitForBar) waitForBar.disconnect()
+      waitForBar = null
+      attachBar(found)
+    })
+    waitForBar.observe(document.documentElement, { childList: true, subtree: true })
   }
 
   // navigator.mediaSession.metadata has no change event: wrap the setter.
@@ -327,14 +343,14 @@ export function playerBridge(): void {
     /* non-fatal: bar observer + media events still cover it */
   }
 
-  document.addEventListener('yt-navigate-finish', () => lateRefresh())
-
-  const rehook = (): void => {
-    hookVideo()
+  document.addEventListener('yt-navigate-finish', () => {
     hookBar()
-  }
-  rehook()
-  setInterval(rehook, 1500)
+    lateRefresh()
+  })
+
+  hookBar()
+  emit(true)
+  lateRefresh()
 
   // --------------------------------------------------------------- commands
   const setVolume = (value: unknown): void => {

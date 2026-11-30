@@ -65,8 +65,18 @@ function inject(): { exec: (cmd: unknown) => Promise<any>; snapshot: () => any }
   return w.__ytmd
 }
 
+// The bridge listens on the document (media events do not bubble) and the document outlives each test:
+// remove what an earlier injection registered so one test never hears another's bridge.
+const docListeners: [string, EventListenerOrEventListenerObject, boolean | AddEventListenerOptions | undefined][] = []
+const realAddDocListener = document.addEventListener.bind(document)
+document.addEventListener = ((t: string, l: EventListenerOrEventListenerObject, o?: boolean | AddEventListenerOptions) => {
+  docListeners.push([t, l, o])
+  realAddDocListener(t, l, o)
+}) as typeof document.addEventListener
+
 beforeEach(() => {
   vi.useRealTimers()
+  for (const [t, l, o] of docListeners.splice(0)) document.removeEventListener(t, l, o)
   delete (window as any).__ytmd
 })
 

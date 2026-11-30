@@ -1,4 +1,4 @@
-import { execInPage, iife, whenYtmReady } from '../../main/page-injector'
+import { execInPage, iife, whenYtmSettled } from '../../main/page-injector'
 import type { PluginDefinition } from '../types'
 import { audioGraphBridge } from '../audio-graph/inject'
 
@@ -38,7 +38,7 @@ export const visualizerPlugin: PluginDefinition = {
       execInPage(wc, `${iife(audioGraphBridge)} window.__ytmdAudio.setViz(${JSON.stringify(config)});`)
     }
 
-    const stopReady = whenYtmReady(windows, push)
+    const stopReady = whenYtmSettled(windows, push)
     const stopVisibility = windows.onLyricsVisibility(push)
     ctx.settings.onChange(push)
     ctx.registerCommands([

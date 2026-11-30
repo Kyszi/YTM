@@ -411,18 +411,20 @@ html, ytmusic-app, ytmusic-app-layout {
   --paper-progress-active-color: var(--ytmd-accent) !important;
   --paper-slider-secondary-color: var(--ytmd-line) !important;
 }
+/* One backdrop blur per bar. The wrappers that used to blur as well sat on the same pixels and only stacked GPU layers. */
 #nav-bar-background, #player-bar-background, ytmusic-nav-bar, ytmusic-player-bar,
 ytmusic-app-layout > [slot='player-bar'], ytmusic-app-layout > [slot='nav-bar'] {
   background: var(--ytmd-surface-glass) !important;
-  -webkit-backdrop-filter: blur(var(--ytmd-glass-blur)) saturate(1.15);
-  backdrop-filter: blur(var(--ytmd-glass-blur)) saturate(1.15);
   border-color: var(--ytmd-line) !important;
 }
+ytmusic-nav-bar, ytmusic-player-bar {
+  -webkit-backdrop-filter: blur(min(var(--ytmd-glass-blur), 12px));
+  backdrop-filter: blur(min(var(--ytmd-glass-blur), 12px));
+}
+/* Panels, menus and dialogs: a denser translucent surface instead of a live blur of whatever is behind them. */
 ytmusic-player-page #side-panel, ytmusic-player-queue, ytmusic-tabs, tp-yt-paper-dialog, ytmusic-menu-popup-renderer,
 tp-yt-iron-dropdown #contentWrapper, ytmusic-search-suggestions-section {
-  background: var(--ytmd-surface-2-glass) !important;
-  -webkit-backdrop-filter: blur(var(--ytmd-glass-blur));
-  backdrop-filter: blur(var(--ytmd-glass-blur));
+  background: color-mix(in srgb, var(--ytmd-surface-2) 90%, transparent) !important;
 }
 ytmusic-responsive-list-item-renderer:hover, ytmusic-two-row-item-renderer:hover { background: var(--ytmd-surface-glass) !important; }
 ytmusic-player-bar .play-pause-button, ytmusic-player-bar #like-button-renderer { filter: drop-shadow(0 0 6px var(--ytmd-accent-glow)); }
@@ -445,6 +447,9 @@ html {
 @keyframes ytmd-drift { from { transform: translate3d(-2%, -1%, 0) scale(1); } to { transform: translate3d(2%, 2%, 0) scale(1.06); } }
 @keyframes ytmd-pan { from { transform: scale(1.08) translate3d(-1%, 0, 0); } to { transform: scale(1.14) translate3d(1%, -1%, 0); } }
 @media (prefers-reduced-motion: reduce) { #ytmd-bg .ytmd-grad, #ytmd-bg .ytmd-img { animation: none; } }
+/* Window hidden or minimized (the bridge sets data-ytmd-hidden): animations stop and the live blurs are dropped until it returns. */
+html[data-ytmd-hidden] #ytmd-bg .ytmd-grad, html[data-ytmd-hidden] #ytmd-bg .ytmd-img { animation-play-state: paused !important; }
+html[data-ytmd-hidden] ytmusic-nav-bar, html[data-ytmd-hidden] ytmusic-player-bar { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 
 /* ---------- font scale */
 /* Only active when the scale is not 100%; the bridge measures YouTube's own root size first. */
@@ -455,8 +460,8 @@ html[data-ytmd-bar="glass"] ytmusic-player-bar {
   left: 12px !important; right: 12px !important; bottom: 10px !important; width: auto !important;
   border-radius: 18px !important; border: 1px solid var(--ytmd-line) !important; overflow: visible !important;
   background: var(--ytm-surface) !important;
-  -webkit-backdrop-filter: blur(20px) saturate(1.35) !important; backdrop-filter: blur(20px) saturate(1.35) !important;
-  box-shadow: 0 10px 34px rgba(0,0,0,.45), 0 0 0 1px rgba(255,255,255,.03) inset, 0 0 40px -12px var(--ytm-glow) !important;
+  -webkit-backdrop-filter: blur(min(var(--ytmd-glass-blur), 14px)) !important; backdrop-filter: blur(min(var(--ytmd-glass-blur), 14px)) !important;
+  box-shadow: 0 8px 24px rgba(0,0,0,.42), 0 0 32px -12px var(--ytm-glow) !important;
 }
 html[data-ytmd-bar="glass"] ytmusic-player-bar #progress-bar { left: 18px !important; right: 18px !important; width: auto !important; }
 
@@ -471,7 +476,7 @@ ytmusic-player-bar #progress-bar #sliderBar, ytmusic-player-bar #progress-bar #p
 ytmusic-player-bar #hover-time-info {
   background: rgba(20,20,24,.82) !important; color: #fff !important; padding: 3px 8px !important; border-radius: 8px !important;
   font-size: 12px !important; font-variant-numeric: tabular-nums; border: 1px solid var(--ytmd-line);
-  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); pointer-events: none;
+  pointer-events: none;
 }
 
 /* ---------- album art thumbnail grows on hover */

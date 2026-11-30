@@ -35,15 +35,44 @@ export function polishBridge(pickConfirmIndex: (labels: string[]) => number, isS
     // The prompt pauses playback; resume if that happened.
     setTimeout(() => {
       const v = document.querySelector('video') as HTMLVideoElement | null
-      if (v && v.paused && !v.ended) void v.play().catch(() => undefined)
+      if (v && v.paused && !v.ended) {
+        const resumed = v.play() as Promise<void> | undefined
+        if (resumed && typeof resumed.catch === 'function') void resumed.catch(() => undefined)
+      }
     }, 300)
   }
 
-  // A 4 s check costs one querySelectorAll; the old MutationObserver on the whole document woke on every DOM change.
-  setInterval(dismiss, 4000)
-
-  // YouTube's idle detection reads window._lact (last activity timestamp).
-  setInterval(() => {
-    if (state.enabled) w._lact = Date.now()
-  }, 30000)
+  // Event driven. The idle prompt pauses playback, so a `pause` is the moment to look for it (twice, as the dialog
+  // renders a beat later). While audio PLAYS, a slow 10 s fallback also checks and refreshes YouTube's activity clock
+  // (window._lact, read by its idle detection). Paused or stopped, nothing is scheduled at all.
+  let ticker: any = 0
+  let beats = 0
+  const tick = (): void => {
+    if (!state.enabled) return
+    dismiss()
+    if (++beats % 3 === 0) w._lact = Date.now()
+  }
+  const arm = (): void => {
+    if (!ticker) ticker = setInterval(tick, 10000)
+  }
+  const disarm = (): void => {
+    if (ticker) clearInterval(ticker)
+    ticker = 0
+  }
+  const onMedia = (e: Event): void => {
+    const t = e.target as HTMLElement | null
+    if (!t || t.tagName !== 'VIDEO') return
+    if (e.type === 'play' || e.type === 'playing') {
+      arm()
+      return
+    }
+    disarm()
+    if (e.type === 'pause') {
+      setTimeout(dismiss, 400)
+      setTimeout(dismiss, 2000)
+    }
+  }
+  for (const name of ['play', 'playing', 'pause', 'ended', 'emptied']) document.addEventListener(name, onMedia, true)
+  const current = document.querySelector('video') as HTMLVideoElement | null
+  if (current && !current.paused) arm()
 }

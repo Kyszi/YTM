@@ -9,6 +9,7 @@ import { registerBuiltinCommands } from './builtin-commands'
 import { CommandRegistry } from './commands'
 import { registerIpc } from './ipc'
 import { DISK_CACHE_BYTES, MEDIA_CACHE_BYTES, cleanUserData, trimCachesIfOversized } from './maintenance'
+import { mediaLabelsAllowed } from './security/media-permission'
 import { registerAssetProtocol, registerAssetScheme } from './security/protocols'
 import {
   applyGeneralSettings,
@@ -95,12 +96,12 @@ async function bootstrap(): Promise<void> {
   }, 30_000).unref()
 
   // Deny every permission request except the few a music site legitimately needs.
-  // `media` is special: the page must NEVER be able to open the microphone or camera (a request is always denied),
-  // but the *check* answers yes, because that is what makes Chromium reveal audio-output device names, which the
-  // "Audio output" palette commands need. (Verified: getUserMedia -> NotAllowedError, enumerateDevices -> labels.)
+  // `media` is special: the page must NEVER be able to open the microphone or camera (a request is always denied).
+  // The *check* answers yes only while audio-output names are really needed (see security/media-permission.ts): that is
+  // what makes Chromium reveal device labels, and it also keeps the idle player from starting the video-capture service.
   const allowed = new Set(['mediaKeySystem', 'fullscreen', 'clipboard-sanitized-write'])
   ytmSession.setPermissionRequestHandler((_wc, permission, callback) => callback(allowed.has(permission)))
-  ytmSession.setPermissionCheckHandler((_wc, permission) => allowed.has(permission) || permission === 'media')
+  ytmSession.setPermissionCheckHandler((_wc, permission) => allowed.has(permission) || (permission === 'media' && mediaLabelsAllowed()))
   // Our own UI pages (default session) never need any permission.
   session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false))
   session.defaultSession.setPermissionCheckHandler(() => false)
