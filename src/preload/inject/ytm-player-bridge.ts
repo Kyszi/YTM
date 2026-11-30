@@ -321,7 +321,7 @@ export function playerBridge(): void {
       waitForBar = null
       attachBar(found)
     })
-    waitForBar.observe(document.documentElement, { childList: true, subtree: true })
+    waitForBar.observe(document, { childList: true, subtree: true }) // the preload runs before <html> exists: observe the document itself
   }
 
   // navigator.mediaSession.metadata has no change event: wrap the setter.

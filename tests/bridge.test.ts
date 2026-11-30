@@ -157,6 +157,18 @@ describe('player bridge (in-page)', () => {
     expect(events.length).toBe(before + 1)
   })
 
+  it('installs at document start, before <html> exists (the preload runs that early)', () => {
+    const html = document.documentElement
+    document.removeChild(html)
+    try {
+      expect(document.documentElement).toBeNull()
+      expect(() => inject()).not.toThrow()
+      expect((window as any).__ytmd).toBeTruthy()
+    } finally {
+      document.appendChild(html)
+    }
+  })
+
   it('reads like state from like-status and falls back to aria-pressed', () => {
     setupDom({ likeStatus: 'LIKE' })
     expect(inject().snapshot().likeState).toBe('LIKE')
