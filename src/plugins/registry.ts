@@ -4,6 +4,8 @@ import { discordPlugin } from './discord'
 import { enhancementsPlugin } from './enhancements'
 import { equalizerPlugin } from './equalizer'
 import { hotkeysPlugin } from './hotkeys'
+import { libraryPlugin } from './library'
+import { listeningStatsPlugin } from './listening-stats'
 import { lyricsPlugin } from './lyrics'
 import { miniPlayerPlugin } from './mini-player'
 import { notificationsPlugin } from './notifications'
@@ -26,6 +28,7 @@ export const builtinPlugins: PluginDefinition[] = [
   equalizerPlugin,
   appearancePlugin,
   enhancementsPlugin,
+  libraryPlugin,
   lyricsPlugin,
   playbackPolishPlugin,
   visualizerPlugin,
@@ -34,6 +37,7 @@ export const builtinPlugins: PluginDefinition[] = [
   sponsorBlockPlugin,
   discordPlugin,
   scrobblerPlugin,
+  listeningStatsPlugin,
   hotkeysPlugin,
   appShortcutsPlugin,
   notificationsPlugin,

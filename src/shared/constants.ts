@@ -74,7 +74,10 @@ export const IPC = {
   lyricsToggle: 'lyrics:toggle',
   lyricsClose: 'lyrics:close',
   appearanceGet: 'appearance:get',
-  appearanceVars: 'appearance:vars'
+  appearanceVars: 'appearance:vars',
+  recapQuery: 'recap:query',
+  recapImport: 'recap:import',
+  recapClose: 'recap:close'
 } as const
 
 /** CustomEvent names used between the main-world bridge and the isolated preload. */

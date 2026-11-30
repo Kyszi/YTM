@@ -7,6 +7,7 @@ const SettingsModal = lazy(() => import('./components/SettingsModal').then((m) =
 const MiniPlayer = lazy(() => import('./components/MiniPlayer').then((m) => ({ default: m.MiniPlayer })))
 const LyricsView = lazy(() => import('./components/LyricsView').then((m) => ({ default: m.LyricsView })))
 const CommandPalette = lazy(() => import('./components/CommandPalette').then((m) => ({ default: m.CommandPalette })))
+const Recap = lazy(() => import('./components/Recap').then((m) => ({ default: m.Recap })))
 const Popover = lazy(() => import('./components/Popover').then((m) => ({ default: m.Popover })))
 
 function useRoute(): string {
@@ -41,7 +42,7 @@ export function App(): React.JSX.Element {
   const route = useRoute()
   useThemeVars()
   useEffect(() => {
-    document.body.classList.toggle('opaque', route !== 'settings' && route !== 'palette' && route !== 'popover')
+    document.body.classList.toggle('opaque', route !== 'settings' && route !== 'palette' && route !== 'popover' && route !== 'recap')
   }, [route])
 
   const page = (node: React.JSX.Element): React.JSX.Element => <Suspense fallback={null}>{node}</Suspense>
@@ -50,5 +51,6 @@ export function App(): React.JSX.Element {
   if (route === 'lyrics') return page(<LyricsView />)
   if (route === 'palette') return page(<CommandPalette />)
   if (route === 'popover') return page(<Popover />)
+  if (route === 'recap') return page(<Recap />)
   return <Titlebar />
 }

@@ -1,4 +1,5 @@
 /** Types shared by main, preload, renderer, plugins and tests. No runtime imports here. */
+import type { Recap, RangeRequest } from './recap'
 
 export type ProviderId = 'youtube-music' | 'soundcloud'
 
@@ -204,6 +205,12 @@ export interface CookieImportResult {
   message: string
 }
 
+/** Result of the Recap window's "Import Takeout History" button. */
+export interface ImportOutcome {
+  ok: boolean
+  message: string
+}
+
 export interface ShellApi {
   platform: string
   versions: { electron: string; chrome: string; node: string }
@@ -300,6 +307,13 @@ export interface ShellApi {
     /** CSS variables (`--color-*`) the active theme sets on our own windows. */
     getVars(): Promise<Record<string, string>>
     onVars(cb: (vars: Record<string, string>) => void): () => void
+  }
+  recap: {
+    /** Stats for a timeframe, computed in main on demand (nothing is loaded until the Recap is opened). */
+    query(range: RangeRequest): Promise<Recap | null>
+    /** Opens a file dialog for Google Takeout's watch-history.json and merges it into the local history. */
+    importTakeout(): Promise<ImportOutcome>
+    close(): void
   }
   updates: {
     getStatus(): Promise<UpdateStatus>

@@ -16,7 +16,7 @@ export const SETTINGS_TABS: SettingsTab[] = [
   { id: 'appearance', label: 'Appearance & Theme', blurb: 'Theme mode, accent, player bar, fonts, sidebar and custom CSS.' },
   { id: 'playback', label: 'Playback & Audio', blurb: 'Equalizer, normalizer, speed, transitions, SponsorBlock and sleep timer.' },
   { id: 'lyrics', label: 'Lyrics & Visuals', blurb: 'Better Lyrics and the audio visualizer.' },
-  { id: 'devices', label: 'Devices & Integrations', blurb: 'Stream Deck, Discord and scrobbling.' },
+  { id: 'devices', label: 'Devices & Integrations', blurb: 'Stream Deck, Discord, scrobbling and listening stats.' },
   { id: 'shortcuts', label: 'Keyboard Shortcuts', blurb: 'Global hotkeys that work anywhere, and in-app keys. Click a shortcut, then press the keys.' },
   { id: 'system', label: 'Tray, Window & Startup', blurb: 'Tray, mini player, notifications and startup.' },
   { id: 'account', label: 'Account, Backup & Diagnostics', blurb: 'Sign-in, backup, cache, versions and updates.' }
@@ -26,6 +26,7 @@ export const SETTINGS_TABS: SettingsTab[] = [
 export const PLUGIN_TAB: Record<string, SettingsTabId> = {
   appearance: 'appearance',
   enhancements: 'appearance',
+  library: 'appearance',
   equalizer: 'playback',
   sound: 'playback',
   'playback-polish': 'playback',
@@ -36,6 +37,7 @@ export const PLUGIN_TAB: Record<string, SettingsTabId> = {
   'stream-deck-api': 'devices',
   discord: 'devices',
   scrobbler: 'devices',
+  'listening-stats': 'devices',
   'other-devices': 'devices',
   tray: 'system',
   'mini-player': 'system',
@@ -47,6 +49,7 @@ export const PLUGIN_TAB: Record<string, SettingsTabId> = {
 /** Display order of plugin cards inside a category. */
 export const PLUGIN_ORDER = [
   'enhancements',
+  'library',
   'sound',
   'equalizer',
   'playback-polish',
@@ -58,6 +61,7 @@ export const PLUGIN_ORDER = [
   'other-devices',
   'discord',
   'scrobbler',
+  'listening-stats',
   'notifications',
   'tray',
   'mini-player'

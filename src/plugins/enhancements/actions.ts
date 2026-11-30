@@ -1,5 +1,5 @@
 /** What the injected player-bar buttons may ask main to do. A fixed whitelist: the page is untrusted. */
-export const PAGE_ACTIONS = ['mini-player', 'visualizer', 'devices', 'palette', 'sleep', 'eq', 'sink-fallback', 'continue-remote'] as const
+export const PAGE_ACTIONS = ['mini-player', 'visualizer', 'devices', 'palette', 'sleep', 'eq', 'sink-fallback', 'continue-remote', 'recap'] as const
 export type PageAction = (typeof PAGE_ACTIONS)[number]
 
 export function parsePageAction(value: unknown): PageAction | null {

@@ -74,6 +74,6 @@ describe('deferred plugin start', () => {
 
   it('only the integrations that are not needed for the first paint are deferred', () => {
     const deferred = builtinPlugins.filter((p) => p.deferStart).map((p) => p.id).sort()
-    expect(deferred).toEqual(['discord', 'scrobbler', 'stream-deck-api'])
+    expect(deferred).toEqual(['discord', 'listening-stats', 'scrobbler', 'stream-deck-api'])
   })
 })
