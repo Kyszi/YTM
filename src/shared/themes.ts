@@ -11,7 +11,7 @@ export type BackgroundMode = 'theme' | 'gradient' | 'album' | 'image'
 export type ThemeMode = 'custom' | 'album' | 'oled' | 'classic'
 export type PlayerBarStyle = 'glass' | 'docked'
 
-export const THEME_MODES: ThemeMode[] = ['custom', 'album', 'oled', 'classic']
+const THEME_MODES:ThemeMode[] = ['custom', 'album', 'oled', 'classic']
 const MODE_THEME: Record<Exclude<ThemeMode, 'custom'>, string> = { album: 'ambient', oled: 'midnight', classic: 'classic' }
 
 export interface AppearanceSettings {
@@ -218,11 +218,11 @@ export const GRADIENTS: GradientDef[] = [
   { id: 'graphite', name: 'Graphite', animated: false, css: 'linear-gradient(135deg, #1b1c21 0%, #0a0a0c 100%)' }
 ]
 
-export function getTheme(id: string): ThemeDef {
+function getTheme(id: string): ThemeDef {
   return THEMES.find((t) => t.id === id) ?? THEMES[0]
 }
 
-export function getGradient(id: string): GradientDef {
+function getGradient(id: string): GradientDef {
   return GRADIENTS.find((g) => g.id === id) ?? GRADIENTS[0]
 }
 
@@ -264,7 +264,7 @@ export function sanitizeAppearance(raw: Record<string, unknown>): AppearanceSett
 }
 
 // ----------------------------------------------------------------- colors
-export function hexToRgb(hex: string): [number, number, number] {
+function hexToRgb(hex: string): [number, number, number] {
   const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim())
   if (!m) return [0, 0, 0]
   const n = parseInt(m[1], 16)
@@ -377,7 +377,7 @@ export function buildFlags(s: AppearanceSettings): Record<string, string> {
 }
 
 /** Token names our own windows receive (the same `--ytmd-*` names the YouTube page uses). */
-export const RENDERER_VARS = [
+const RENDERER_VARS = [
   '--ytmd-bg-base',
   '--ytmd-bg-surface',
   '--ytmd-bg-elevated',
