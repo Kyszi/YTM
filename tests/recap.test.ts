@@ -276,6 +276,31 @@ describe('live tracking: when a listen counts', () => {
     expect(h.out).toHaveLength(2)
   })
 
+  it('a repeat-one loop of a short track (interlude) also counts each time round', () => {
+    const h = harness()
+    for (let loop = 0; loop < 3; loop++) listen(h, 16, 0, { duration: 16 })
+    h.counter.flush()
+    expect(h.out).toHaveLength(3)
+    expect(h.out.every((p) => p.listenedSeconds! >= 15 && p.listenedSeconds! <= 17)).toBe(true)
+  })
+
+  it('seeking back a little inside a short track is not a new listen', () => {
+    const h = harness()
+    listen(h, 10, 0, { duration: 16 })
+    listen(h, 6, 2, { duration: 16 }) // jumped back 8 s to 0:02
+    listen(h, 8, 7, { duration: 16 }) // ... and 1 s back again near the middle
+    h.counter.flush()
+    expect(h.out).toHaveLength(1)
+  })
+
+  it('seeking back to the very start of a long song early on is not a new listen', () => {
+    const h = harness()
+    listen(h, 18)
+    listen(h, 40, 1)
+    h.counter.flush()
+    expect(h.out).toHaveLength(1)
+  })
+
   it('a listen in progress is saved when playback stops or the app is closing (flush)', () => {
     const h = harness()
     listen(h, 60)
