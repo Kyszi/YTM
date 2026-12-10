@@ -24,9 +24,6 @@ export const EQ_PRESETS: Record<string, EqPreset> = {
   loudness: { label: 'Loudness', bands: [6, 4, 0, 0, -1, 0, -1, 0, 3, 5], bass: 3 }
 }
 
-/** Presets that make most sense with the loudness normalizer on (quiet listening). */
-export const PRESETS_WANTING_NORMALIZER = ['late-night']
-
 export const bandKeys = BAND_LABELS.map((_, i) => `band${i}`)
 
 const clampGain = (n: unknown): number => {

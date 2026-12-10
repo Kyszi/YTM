@@ -33,11 +33,6 @@ function parseLocalDate(text: unknown): Date | null {
   return Number.isNaN(d.getTime()) || d.getMonth() !== Number(m[2]) - 1 ? null : d
 }
 
-export function dateKey(ms: number): string {
-  const d = new Date(ms)
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
-
 /** Local calendar day as a whole number (DST safe: built from the local Y-M-D, not from elapsed milliseconds). */
 function dayNumber(ms: number): number {
   const d = new Date(ms)
