@@ -51,7 +51,7 @@ export function toUnit(volume: number): number {
  * `muted=true` keeps `volume` untouched (the player keeps its level while muted);
  * unmuting a player that sits at 0 restores the last audible level.
  */
-export interface MuteMemory {
+interface MuteMemory {
   lastAudible: number
 }
 

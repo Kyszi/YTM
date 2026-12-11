@@ -222,7 +222,7 @@ export function getTheme(id: string): ThemeDef {
   return THEMES.find((t) => t.id === id) ?? THEMES[0]
 }
 
-export function getGradient(id: string): GradientDef {
+function getGradient(id: string): GradientDef {
   return GRADIENTS.find((g) => g.id === id) ?? GRADIENTS[0]
 }
 
