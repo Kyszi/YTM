@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { hasAllowedImageExtension, parseAssetUrl, resolveInside } from './validators'
 
-export const BACKGROUNDS_DIR_NAME = 'backgrounds'
+const BACKGROUNDS_DIR_NAME = 'backgrounds'
 
 export function backgroundsDir(userDataPath: string): string {
   return join(userDataPath, BACKGROUNDS_DIR_NAME)

@@ -52,7 +52,7 @@ export function sanitizeImageUrl(raw: unknown): string {
 }
 
 // ----------------------------------------------------------------- files
-export const IMAGE_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.webp', '.gif', '.avif'] as const
+const IMAGE_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.webp', '.gif', '.avif'] as const
 const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i
 
 /** Reduces any user-supplied name to a safe single path segment ('' when nothing usable is left). */

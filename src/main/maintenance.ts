@@ -33,7 +33,7 @@ export const STALE_LOG_MS = 14 * DAY
 export const LEGACY_FILES = ['device-auth.bin', 'device-auth.bin.tmp'] as const
 
 /** Folders (relative to a Chromium profile root) holding data that is cheap to rebuild. */
-export const REGENERABLE_DIRS = [
+const REGENERABLE_DIRS = [
   'Cache',
   'Code Cache',
   'GPUCache',
