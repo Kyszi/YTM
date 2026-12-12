@@ -49,11 +49,7 @@ export default defineConfig({
       minify: true,
       cssMinify: true,
       rollupOptions: {
-        input: {
-          index: resolve(__dirname, 'src/renderer/index.html'),
-          // The always-on title bar gets its own page without React; see src/renderer/titlebar.ts.
-          titlebar: resolve(__dirname, 'src/renderer/titlebar.html')
-        }
+        input: { index: resolve(__dirname, 'src/renderer/index.html') }
       }
     },
     plugins: [react(), tailwindcss(), strictProductionCsp()]
