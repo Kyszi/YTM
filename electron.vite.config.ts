@@ -44,8 +44,16 @@ export default defineConfig({
     build: {
       outDir: resolve(__dirname, 'out/renderer'),
       emptyOutDir: true,
+      // electron-vite leaves the renderer unminified by default. Every window (the title bar runs the whole time) parses
+      // this code, and V8 keeps each script's source text in memory for as long as the page lives.
+      minify: true,
+      cssMinify: true,
       rollupOptions: {
-        input: { index: resolve(__dirname, 'src/renderer/index.html') }
+        input: {
+          index: resolve(__dirname, 'src/renderer/index.html'),
+          // The always-on title bar gets its own page without React; see src/renderer/titlebar.ts.
+          titlebar: resolve(__dirname, 'src/renderer/titlebar.html')
+        }
       }
     },
     plugins: [react(), tailwindcss(), strictProductionCsp()]

@@ -1,5 +1,4 @@
 import { Suspense, lazy, useEffect, useState } from 'react'
-import { Titlebar } from './components/Titlebar'
 
 // One bundle per window type. The title bar (always running) no longer parses the Settings UI, the lyrics view and
 // the equalizer panel it never shows; each window loads only its own code.
@@ -38,6 +37,17 @@ function useThemeVars(): void {
   }, [])
 }
 
+/**
+ * The Electron app loads the title bar as its own page without React (titlebar.html / titlebar.ts). A host that still
+ * opens index.html#/titlebar gets the same title bar: the page builds it into this element on its own.
+ */
+function TitlebarHost(): React.JSX.Element {
+  useEffect(() => {
+    void import('./titlebar')
+  }, [])
+  return <div id="titlebar-root" className="h-full" />
+}
+
 export function App(): React.JSX.Element {
   const route = useRoute()
   useThemeVars()
@@ -52,5 +62,5 @@ export function App(): React.JSX.Element {
   if (route === 'palette') return page(<CommandPalette />)
   if (route === 'popover') return page(<Popover />)
   if (route === 'recap') return page(<Recap />)
-  return <Titlebar />
+  return <TitlebarHost />
 }
