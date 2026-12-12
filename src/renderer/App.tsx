@@ -37,6 +37,17 @@ function useThemeVars(): void {
   }, [])
 }
 
+/**
+ * The Electron app loads the title bar as its own page without React (titlebar.html / titlebar.ts). A host that still
+ * opens index.html#/titlebar gets the same title bar: the page builds it into this element on its own.
+ */
+function TitlebarHost(): React.JSX.Element {
+  useEffect(() => {
+    void import('./titlebar')
+  }, [])
+  return <div id="titlebar-root" className="h-full" />
+}
+
 export function App(): React.JSX.Element {
   const route = useRoute()
   useThemeVars()
@@ -51,6 +62,5 @@ export function App(): React.JSX.Element {
   if (route === 'palette') return page(<CommandPalette />)
   if (route === 'popover') return page(<Popover />)
   if (route === 'recap') return page(<Recap />)
-  // The title bar has its own page without React (titlebar.html / titlebar.ts); nothing else is routed here.
-  return <></>
+  return <TitlebarHost />
 }

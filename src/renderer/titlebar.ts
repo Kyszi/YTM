@@ -205,8 +205,9 @@ const closeBtn = iconButton('Close', ICON.close, () => api.window.close(), { wid
 right.append(lyricsBtn, miniBtn, settingsBtn, divider, minBtn, maxBtn, closeBtn)
 
 header.append(left, search, right)
-const root = document.getElementById('root')!
-root.appendChild(header)
+// titlebar-root exists when App.tsx hosts this page inside index.html (see TitlebarHost); titlebar.html has only #root.
+const mount = document.getElementById('titlebar-root') ?? document.getElementById('root')!
+mount.appendChild(header)
 
 // ------------------------------------------------------------------------------------------------ state
 let player: PlayerState | null = null
