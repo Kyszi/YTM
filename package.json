@@ -17,6 +17,7 @@
     "ensure": "node scripts/ensure-electron.mjs",
     "dev": "node scripts/ensure-electron.mjs && electron-vite dev",
     "build": "electron-vite build",
+    "build:tauri": "npx vite build --config vite.tauri.config.ts && cd src-tauri && cargo +stable-x86_64-pc-windows-gnu build --release",
     "preview": "node scripts/ensure-electron.mjs && electron-vite preview",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.web.json --noEmit && npm run typecheck -w stream-deck-plugin",
     "test": "vitest run",
@@ -34,6 +35,7 @@
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
+    "@tauri-apps/api": "^2.13.0",
     "@types/node": "^24.0.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",

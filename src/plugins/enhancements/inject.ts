@@ -361,16 +361,21 @@ export function playerBarBridge(describe: (codecs: string) => string): void {
       const elsewhere = !!remote && !playing
       pill.classList.toggle('playing', playing)
       pill.classList.toggle('elsewhere', elsewhere)
+      let text: string
+      let tip: string
       if (elsewhere && remote) {
         // textContent only: the title came from the page's own data, never markup.
-        label.textContent = (remote.playing ? 'Playing on phone: ' : 'Played on phone: ') + remote.title + ' — Click to play here'
-        pill.title =
+        text = (remote.playing ? 'Playing on phone: ' : 'Played on phone: ') + remote.title + ' — Click to play here'
+        tip =
           (remote.playing ? 'Probably playing' : 'Last played') + ' on another device (e.g. your phone): ' + remote.title + (remote.artist ? ' - ' + remote.artist : '') +
           '. Click to play it here. (This only resumes it on this PC; it cannot pause or skip on your phone.)'
       } else {
-        label.textContent = playing ? 'This PC: playing' : video && video.currentSrc ? 'This PC: paused' : 'This PC: idle'
-        pill.title = playing ? 'Playing on this PC' : video && video.currentSrc ? 'Paused on this PC' : 'Nothing playing on this PC'
+        text = playing ? 'This PC: playing' : video && video.currentSrc ? 'This PC: paused' : 'This PC: idle'
+        tip = playing ? 'Playing on this PC' : video && video.currentSrc ? 'Paused on this PC' : 'Nothing playing on this PC'
       }
+      // Written only when they change: an unchanged write is still a DOM mutation (style, layout, observers).
+      if (label.textContent !== text) label.textContent = text
+      if (pill.title !== tip) pill.title = tip
     })
     guarded(() => {
       const now = Date.now()

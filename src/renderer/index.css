@@ -114,6 +114,13 @@ select:focus-visible {
   .lyrics-drift { animation: none; }
 }
 
+/* ---- titlebar: the "playing" dot. Same look as Tailwind's animate-pulse (opacity 1 -> .5 -> 1 every 2 s), but in
+   4 discrete steps per half cycle (8 frames per 2 s) instead of a smooth curve: a smooth infinite animation keeps the
+   compositor producing a frame on every display refresh for as long as music plays. On a 6 px dot the steps are not
+   visible; the cost drops to a handful of frames a second. */
+.pulse-steps { animation: ytmd-pulse 2s steps(4, jump-none) infinite; }
+@keyframes ytmd-pulse { 50% { opacity: 0.5; } }
+
 /* ---- titlebar: now-playing text. At rest: one clipped line with an ellipsis. On hover: scrolls when it does not fit. */
 .ticker { position: relative; overflow: hidden; white-space: nowrap; min-width: 0; max-width: 100%; }
 .ticker.resting { text-overflow: ellipsis; }

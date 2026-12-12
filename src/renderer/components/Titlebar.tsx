@@ -83,7 +83,9 @@ export function Titlebar(): React.JSX.Element {
         {hasTrack && (
           <div className="flex min-w-0 items-center gap-2">
             {state!.artworkUrl && <img src={state!.artworkUrl} alt="" className="h-5 w-5 shrink-0 rounded-[4px] object-cover" draggable={false} />}
-            <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${state!.isPlaying ? 'animate-pulse bg-accent' : 'bg-muted/60'}`} aria-hidden="true" />
+            {/* The playing dot pulses in a few discrete steps (pulse-steps in index.css): a smooth CSS pulse made this whole
+                window composite a frame on every display refresh for as long as music played. */}
+            <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${state!.isPlaying ? 'pulse-steps bg-accent' : 'bg-muted/60'}`} aria-hidden="true" />
             {/* no-drag only on the text itself so hovering can scroll it; the rest of the bar still drags the window. */}
             <Ticker text={nowPlaying} className="no-drag min-w-0 max-w-[min(420px,34vw)] text-[12px] text-muted" />
           </div>

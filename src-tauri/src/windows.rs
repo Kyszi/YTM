@@ -1,0 +1,388 @@
+use crate::plugins::appearance::apply_ytm_styles;
+use crate::settings::{load_window_state, save_window_state, SettingsStore, WindowState};
+use crate::state::{now_ms, AppSharedState, NavState, PageSnapshot, PlayerState, ProviderId, SettingValue};
+use serde::Deserialize;
+use std::path::PathBuf;
+use std::sync::Arc;
+use tauri::menu::{Menu, MenuItem};
+use tauri::tray::{MouseButton, TrayIconBuilder, TrayIconEvent};
+use tauri::webview::WebviewBuilder;
+use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, PhysicalSize, WebviewUrl, Window, WindowBuilder, WindowEvent};
+
+pub const TITLEBAR_HEIGHT: f64 = 36.0;
+const YTM_URL: &str = "https://music.youtube.com";
+
+#[derive(Deserialize)]
+#[serde(tag = "kind", content = "payload", rename_all = "camelCase")]
+enum BridgeMsg {
+    State(PageSnapshot),
+    Editing(bool),
+    Nav(NavState),
+    Viz(Vec<u8>),
+}
+
+pub fn app_url(route: &str) -> WebviewUrl {
+    WebviewUrl::App(format!("index.html#/{route}").into())
+}
+
+pub fn ensure_overlay_webview(window: &Window, name: &str, route: &str) {
+    if window.get_webview(name).is_some() {
+        return;
+    }
+    let Ok(size) = window.inner_size() else {
+        return;
+    };
+    let scale = window.scale_factor().unwrap_or(1.0);
+    let w = size.width as f64 / scale;
+    let h = size.height as f64 / scale;
+    let body_h = (h - TITLEBAR_HEIGHT).max(0.0);
+
+    let (pos, sz) = match name {
+        "lyrics" => {
+            let lw = (w * 0.34).clamp(320.0, 480.0);
+            (LogicalPosition::new((w - lw).max(0.0), TITLEBAR_HEIGHT), LogicalSize::new(lw, body_h))
+        }
+        "popover" => (
+            LogicalPosition::new((w - 356.0).max(0.0), TITLEBAR_HEIGHT + 8.0),
+            LogicalSize::new(340.0, 380.0),
+        ),
+        "palette" => {
+            let pw = 560.0_f64.min(w - 32.0);
+            let ph = 420.0_f64.min(body_h - 32.0);
+            (
+                LogicalPosition::new((w - pw) / 2.0, TITLEBAR_HEIGHT + 48.0),
+                LogicalSize::new(pw, ph),
+            )
+        }
+        _ => (LogicalPosition::new(0.0, TITLEBAR_HEIGHT), LogicalSize::new(w, body_h)),
+    };
+
+    let _ = window.add_child(WebviewBuilder::new(name, app_url(route)), pos, sz);
+}
+
+pub fn destroy_overlay_webview(window: &Window, name: &str) {
+    if let Some(wv) = window.get_webview(name) {
+        let _ = wv.close();
+    }
+}
+
+pub fn layout_children(window: &Window, shared: &AppSharedState) {
+    let Ok(size) = window.inner_size() else {
+        return;
+    };
+    let scale = window.scale_factor().unwrap_or(1.0);
+    let w = size.width as f64 / scale;
+    let h = size.height as f64 / scale;
+    let body_h = (h - TITLEBAR_HEIGHT).max(0.0);
+
+    if let Some(tb) = window.get_webview("titlebar") {
+        let _ = tb.set_position(LogicalPosition::new(0.0, 0.0));
+        let _ = tb.set_size(LogicalSize::new(w, TITLEBAR_HEIGHT));
+    }
+
+    let lyrics_open = *shared.lyrics_visible.read();
+    let lyrics_w = if lyrics_open { (w * 0.34).clamp(320.0, 480.0) } else { 0.0 };
+    let ytm_w = (w - lyrics_w).max(0.0);
+
+    if let Some(ytm) = window.get_webview("ytm") {
+        let _ = ytm.set_position(LogicalPosition::new(0.0, TITLEBAR_HEIGHT));
+        let _ = ytm.set_size(LogicalSize::new(ytm_w, body_h));
+    }
+
+    if lyrics_open {
+        ensure_overlay_webview(window, "lyrics", "lyrics");
+        if let Some(lyr) = window.get_webview("lyrics") {
+            let _ = lyr.set_position(LogicalPosition::new(ytm_w, TITLEBAR_HEIGHT));
+            let _ = lyr.set_size(LogicalSize::new(lyrics_w, body_h));
+            let _ = lyr.show();
+        }
+    } else {
+        destroy_overlay_webview(window, "lyrics");
+    }
+
+    if *shared.settings_visible.read() {
+        ensure_overlay_webview(window, "settings", "settings");
+        if let Some(settings_wv) = window.get_webview("settings") {
+            let _ = settings_wv.set_position(LogicalPosition::new(0.0, TITLEBAR_HEIGHT));
+            let _ = settings_wv.set_size(LogicalSize::new(w, body_h));
+            let _ = settings_wv.show();
+        }
+    } else {
+        destroy_overlay_webview(window, "settings");
+    }
+
+    if shared.current_popover.read().is_some() {
+        ensure_overlay_webview(window, "popover", "popover");
+        if let Some(pop_wv) = window.get_webview("popover") {
+            let pw = 340.0;
+            let ph = 380.0;
+            let _ = pop_wv.set_position(LogicalPosition::new((w - pw - 16.0).max(0.0), TITLEBAR_HEIGHT + 8.0));
+            let _ = pop_wv.set_size(LogicalSize::new(pw, ph));
+            let _ = pop_wv.show();
+        }
+    } else {
+        destroy_overlay_webview(window, "popover");
+    }
+
+    if *shared.palette_visible.read() {
+        ensure_overlay_webview(window, "palette", "palette");
+        if let Some(pal_wv) = window.get_webview("palette") {
+            let pw = 560.0_f64.min(w - 32.0);
+            let ph = 420.0_f64.min(body_h - 32.0);
+            let _ = pal_wv.set_position(LogicalPosition::new((w - pw) / 2.0, TITLEBAR_HEIGHT + 48.0));
+            let _ = pal_wv.set_size(LogicalSize::new(pw, ph));
+            let _ = pal_wv.show();
+        }
+    } else {
+        destroy_overlay_webview(window, "palette");
+    }
+}
+
+pub fn create_main_window(
+    app: &AppHandle,
+    shared: Arc<AppSharedState>,
+    settings: Arc<SettingsStore>,
+    state_path: PathBuf,
+) -> tauri::Result<()> {
+    let saved = load_window_state(&state_path);
+    let mut wb = WindowBuilder::new(app, "main")
+        .title("YTM Desktop")
+        .inner_size(saved.width as f64, saved.height as f64)
+        .min_inner_size(900.0, 600.0)
+        .decorations(false)
+        .visible(true)
+        .resizable(true);
+
+    if let (Some(x), Some(y)) = (saved.x, saved.y) {
+        wb = wb.position(x as f64, y as f64);
+    }
+
+    let window = wb.build()?;
+    if saved.maximized {
+        let _ = window.maximize();
+    }
+    let _ = window.show();
+    let _ = window.set_focus();
+
+    let scale = window.scale_factor().unwrap_or(1.0);
+    let inner = window.inner_size().unwrap_or(PhysicalSize::new(1280, 820));
+    let w = inner.width as f64 / scale;
+    let h = inner.height as f64 / scale;
+    let body_h = (h - TITLEBAR_HEIGHT).max(0.0);
+
+    // 1. Titlebar (always present)
+    window.add_child(
+        WebviewBuilder::new("titlebar", app_url("titlebar")),
+        LogicalPosition::new(0.0, 0.0),
+        LogicalSize::new(w, TITLEBAR_HEIGHT),
+    )?;
+
+    // 2. YouTube Music WebView2 (only main player webview at startup — overlays are lazy-created!)
+    let ytm_shared = shared.clone();
+    let ytm_app = app.clone();
+    let ytm_settings = settings.clone();
+    let ytm_builder = WebviewBuilder::new(
+        "ytm",
+        WebviewUrl::External(YTM_URL.parse().unwrap()),
+    )
+    .initialization_script(include_str!("ytm_bridge.js"))
+    .on_page_load(move |_wv, payload| {
+        if matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
+            apply_ytm_styles(&ytm_app, &ytm_settings);
+        }
+    });
+
+    let ytm_wv = window.add_child(
+        ytm_builder,
+        LogicalPosition::new(0.0, TITLEBAR_HEIGHT),
+        LogicalSize::new(w, body_h),
+    )?;
+
+    #[cfg(windows)]
+    {
+        let ytm_shared_msg = shared.clone();
+        let ytm_app_msg = app.clone();
+        let _ = ytm_wv.with_webview(move |wv| {
+            use webview2_com::{take_pwstr, WebMessageReceivedEventHandler};
+
+            unsafe {
+                if let Ok(core) = wv.controller().CoreWebView2() {
+                    let mut token = 0i64;
+                    let _ = core.add_WebMessageReceived(
+                        &WebMessageReceivedEventHandler::create(Box::new(move |_, args| {
+                            let Some(args) = args else {
+                                return Ok(());
+                            };
+                            let mut raw = Default::default();
+                            if args.TryGetWebMessageAsString(&mut raw).is_ok() {
+                                let body = take_pwstr(raw);
+                                if let Ok(msg) = serde_json::from_str::<BridgeMsg>(&body) {
+                                    match msg {
+                                        BridgeMsg::State(snap) => {
+                                            let next = PlayerState {
+                                                active_provider: ProviderId::YoutubeMusic,
+                                                has_track: snap.has_track,
+                                                is_ad: snap.is_ad,
+                                                video_id: snap.video_id,
+                                                title: snap.title,
+                                                artist: snap.artist,
+                                                album: snap.album,
+                                                artwork_url: snap.artwork_url,
+                                                duration: snap.duration,
+                                                current_time: snap.current_time,
+                                                is_playing: snap.is_playing,
+                                                volume: snap.volume,
+                                                is_muted: snap.is_muted,
+                                                like_state: snap.like_state,
+                                                shuffle: snap.shuffle,
+                                                repeat: snap.repeat,
+                                                updated_at: now_ms(),
+                                            };
+                                            *ytm_shared_msg.player.write() = next.clone();
+                                            let _ = ytm_shared_msg.player_tx.send(next.clone());
+                                            let _ = ytm_app_msg.emit("player:state", &next);
+                                        }
+                                        BridgeMsg::Editing(_) => {}
+                                        BridgeMsg::Nav(nav) => {
+                                            *ytm_shared_msg.nav.write() = nav.clone();
+                                            let _ = ytm_app_msg.emit("nav:state", &nav);
+                                        }
+                                        BridgeMsg::Viz(bands) => {
+                                            let _ = ytm_app_msg.emit("viz:frame", &bands);
+                                        }
+                                    }
+                                }
+                            }
+                            Ok(())
+                        })),
+                        &mut token,
+                    );
+                }
+            }
+        });
+    }
+
+    // Window resize / focus / close handling
+    let win_clone = window.clone();
+    let shared_clone = shared.clone();
+    let settings_clone = settings.clone();
+    let app_clone = app.clone();
+    let state_path_clone = state_path.clone();
+
+    window.on_window_event(move |event| match event {
+        WindowEvent::Resized(_) => {
+            layout_children(&win_clone, &shared_clone);
+            if let Ok(max) = win_clone.is_maximized() {
+                let _ = app_clone.emit("win:maximized-changed", max);
+            }
+            let minimized = win_clone.is_minimized().unwrap_or(false);
+            if let Some(ytm) = win_clone.get_webview("ytm") {
+                let _ = ytm.eval(&format!("window.__ytmdSetLowPower && window.__ytmdSetLowPower({});", minimized));
+            }
+        }
+        WindowEvent::Focused(focused) => {
+            if *focused {
+                if let Some(ytm) = win_clone.get_webview("ytm") {
+                    let _ = ytm.eval("window.__ytmdSetLowPower && window.__ytmdSetLowPower(false);");
+                    #[cfg(windows)]
+                    {
+                        let _ = ytm.with_webview(|wv| unsafe {
+                            let _ = wv.controller().SetIsVisible(true);
+                        });
+                    }
+                }
+            }
+        }
+        WindowEvent::CloseRequested { api, .. } => {
+            let tray_rec = settings_clone.get_plugin("tray");
+            let tray_enabled = tray_rec.enabled.unwrap_or(true);
+            let min_on_close = tray_rec
+                .settings
+                .as_ref()
+                .and_then(|m| match m.get("minimizeOnClose") {
+                    Some(SettingValue::Bool(b)) => Some(*b),
+                    _ => None,
+                })
+                .unwrap_or(true);
+
+            if let (Ok(pos), Ok(sz), Ok(max)) = (
+                win_clone.outer_position(),
+                win_clone.inner_size(),
+                win_clone.is_maximized(),
+            ) {
+                let sc = win_clone.scale_factor().unwrap_or(1.0);
+                save_window_state(
+                    &state_path_clone,
+                    &WindowState {
+                        width: (sz.width as f64 / sc).round() as u32,
+                        height: (sz.height as f64 / sc).round() as u32,
+                        x: Some((pos.x as f64 / sc).round() as i32),
+                        y: Some((pos.y as f64 / sc).round() as i32),
+                        maximized: max,
+                    },
+                );
+            }
+
+            if tray_enabled && min_on_close {
+                api.prevent_close();
+                if let Some(ytm) = win_clone.get_webview("ytm") {
+                    let _ = ytm.eval("window.__ytmdSetLowPower && window.__ytmdSetLowPower(true);");
+                    #[cfg(windows)]
+                    {
+                        let _ = ytm.with_webview(|wv| unsafe {
+                            let _ = wv.controller().SetIsVisible(false);
+                        });
+                    }
+                }
+                let _ = win_clone.hide();
+            }
+        }
+        _ => {}
+    });
+
+    Ok(())
+}
+
+pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
+    let show_i = MenuItem::with_id(app, "show", "Show YTM Desktop", true, None::<&str>)?;
+    let toggle_i = MenuItem::with_id(app, "toggle", "Play / Pause", true, None::<&str>)?;
+    let next_i = MenuItem::with_id(app, "next", "Next Track", true, None::<&str>)?;
+    let prev_i = MenuItem::with_id(app, "prev", "Previous Track", true, None::<&str>)?;
+    let quit_i = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&show_i, &toggle_i, &next_i, &prev_i, &quit_i])?;
+
+    let icon = app.default_window_icon().cloned();
+    let mut builder = TrayIconBuilder::new().menu(&menu).tooltip("YTM Desktop");
+    if let Some(ic) = icon {
+        builder = builder.icon(ic);
+    }
+
+    builder
+        .on_menu_event(|app, event| match event.id.as_ref() {
+            "show" => {
+                if let Some(w) = app.get_window("main") {
+                    let _ = w.show();
+                    let _ = w.unminimize();
+                    let _ = w.set_focus();
+                }
+            }
+            "toggle" => crate::plugins::stream_deck_api::exec_ytm_command(app, serde_json::json!({ "type": "toggle" })),
+            "next" => crate::plugins::stream_deck_api::exec_ytm_command(app, serde_json::json!({ "type": "next" })),
+            "prev" => crate::plugins::stream_deck_api::exec_ytm_command(app, serde_json::json!({ "type": "previous" })),
+            "quit" => app.exit(0),
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click { button: MouseButton::Left, .. } = event {
+                let app = tray.app_handle();
+                if let Some(w) = app.get_window("main") {
+                    let _ = w.show();
+                    let _ = w.unminimize();
+                    let _ = w.set_focus();
+                }
+            }
+        })
+        .build(app)?;
+
+    Ok(())
+}
