@@ -33,11 +33,9 @@ function urlForLog(raw: string): string {
 const MINI_SIZES = { compact: { width: 340, height: 110 }, card: { width: 320, height: 430 } } as const
 
 export function loadRenderer(wc: WebContents, route: string): Promise<void> {
-  // The title bar runs for the whole session, so it is a separate page without React (src/renderer/titlebar.ts).
-  const page = route === 'titlebar' ? 'titlebar.html' : 'index.html'
   const devUrl = process.env['ELECTRON_RENDERER_URL']
-  if (!app.isPackaged && devUrl) return wc.loadURL(`${devUrl}/${page}#/${route}`)
-  return wc.loadFile(join(__dirname, `../renderer/${page}`), { hash: `/${route}` })
+  if (!app.isPackaged && devUrl) return wc.loadURL(`${devUrl}#/${route}`)
+  return wc.loadFile(join(__dirname, '../renderer/index.html'), { hash: `/${route}` })
 }
 
 export function isTrustedRendererUrl(url: string): boolean {
