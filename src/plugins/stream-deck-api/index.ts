@@ -14,6 +14,7 @@ export const streamDeckApiPlugin: PluginDefinition = {
   description:
     'Connect the Elgato Stream Deck plugin with one click (no copying tokens). Runs a local API on 127.0.0.1 only; every request needs a token that the Stream Deck receives through the pairing prompt.',
   defaultEnabled: true,
+  deferStart: true,
   defaults: { port: DEFAULT_API_PORT, requireToken: true, token: '' },
   fields: [
     { type: 'action', key: 'download', label: 'Download Stream Deck Plugin', actionId: 'download-plugin', description: 'Downloads com.ytmdesktop.streamdeck.streamDeckPlugin from the latest GitHub release; double-click it to install it in the Elgato Stream Deck app.' },

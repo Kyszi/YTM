@@ -9,6 +9,7 @@
  * Sandboxed preloads can only require 'electron', so everything is bundled.
  */
 import { ipcRenderer, webFrame } from 'electron'
+import { mediaDevicesPatch } from './inject/media-devices-patch'
 import { uaDataPatch } from './inject/ua-patch'
 import { playerBridge } from './inject/ytm-player-bridge'
 
@@ -18,8 +19,6 @@ import { playerBridge } from './inject/ytm-player-bridge'
 const IPC_YTM_STATE = 'ytm:state'
 const PAGE_EVENT_STATE = '__ytmd:state'
 const IPC_YTM_EDITING = 'ytm:editing'
-const IPC_YTM_VIZ = 'ytm:viz'
-const PAGE_EVENT_VIZ = '__ytmd:viz'
 const IPC_YTM_LYRICS = 'ytm:lyrics'
 const PAGE_EVENT_LYRICS = '__ytmd:lyrics'
 const IPC_YTM_ACTION = 'ytm:action'
@@ -43,6 +42,8 @@ if (/(^|\.)(google|youtube)\.com$/.test(host)) {
 }
 
 if (host === 'music.youtube.com') {
+  // First, before any page script: the page's own device enumeration would start Chromium's video-capture service.
+  void webFrame.executeJavaScript(`(${mediaDevicesPatch.toString()})();`)
   void webFrame.executeJavaScript(`(${playerBridge.toString()})();`)
 
   // Is a text field focused? (composedPath reaches into YTM's shadow-DOM search box.)
@@ -59,11 +60,6 @@ if (host === 'music.youtube.com') {
   }
   document.addEventListener('focusin', report, true)
   document.addEventListener('focusout', () => setTimeout(report, 0), true)
-
-  window.addEventListener(PAGE_EVENT_VIZ, (event) => {
-    const detail = (event as CustomEvent<unknown>).detail
-    if (typeof detail === 'string' && detail.length < 400) ipcRenderer.send(IPC_YTM_VIZ, detail)
-  })
 
   // Player-bar quick buttons -> main (a fixed whitelist of action names; main validates).
   window.addEventListener(PAGE_EVENT_ACTION, (event) => {

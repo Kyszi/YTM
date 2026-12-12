@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { audioGraphBridge } from '../src/plugins/audio-graph/inject'
+import { ENHANCEMENTS_CSS } from '../src/plugins/enhancements/css'
 import { playerBarBridge } from '../src/plugins/enhancements/inject'
 import { describeAudioFormat } from '../src/shared/themes'
 
@@ -245,5 +246,99 @@ describe('audio output: remembered device, graceful fallback', () => {
     devices = []
     await flush()
     expect(events).toEqual([])
+  })
+})
+
+describe('volume popover', () => {
+  const BAR = `
+    <ytmusic-player-bar>
+      <div class="left-controls"></div>
+      <div class="right-controls"><div class="right-controls-buttons">
+        <tp-yt-paper-icon-button class="volume"></tp-yt-paper-icon-button>
+        <tp-yt-paper-slider id="volume-slider" class="volume-slider"></tp-yt-paper-slider>
+        <div class="repeat"></div>
+      </div></div>
+    </ytmusic-player-bar>`
+  let setVolume: ReturnType<typeof vi.fn>
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    document.body.innerHTML = BAR
+    delete (window as unknown as Record<string, unknown>)['__ytmdBar']
+    setVolume = vi.fn()
+    const player = document.createElement('div')
+    player.id = 'movie_player'
+    Object.assign(player, { getVolume: () => 40, isMuted: () => false, setVolume, unMute: vi.fn() })
+    document.body.appendChild(player)
+    inject()
+  })
+  afterEach(() => {
+    ;(window as unknown as { __ytmdBar?: { destroy(): void } }).__ytmdBar?.destroy()
+    vi.useRealTimers()
+  })
+
+  const button = (): HTMLElement => document.querySelector('tp-yt-paper-icon-button.volume') as HTMLElement
+  const pop = (): HTMLElement | null => document.querySelector('.ytmd-volpop')
+  const hover = (el: Element, related: Element | null = null): void => {
+    el.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, relatedTarget: related }))
+  }
+
+  it('hides the native inline slider and builds no card until the button is used', () => {
+    expect((document.getElementById('volume-slider') as HTMLElement).style.display).toBe('none')
+    expect(pop()).toBeNull()
+  })
+
+  it('opens above the speaker button on hover, on <body>, showing the current volume', () => {
+    hover(button())
+    expect(pop()?.parentElement).toBe(document.body)
+    expect(pop()?.classList.contains('open')).toBe(true)
+    expect((pop()?.querySelector('input') as HTMLInputElement).value).toBe('40')
+  })
+
+  it('stays open while the pointer travels from the button onto the card, and closes after a delay once it leaves', async () => {
+    hover(button())
+    hover(document.body, button()) // pointer leaves the button into the gap
+    await vi.advanceTimersByTimeAsync(100)
+    hover(pop()!.querySelector('input')!) // ...and lands on the card in time
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(pop()?.classList.contains('open')).toBe(true)
+    hover(document.body) // leaves everything
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(pop()?.classList.contains('open')).toBe(false)
+  })
+
+  it('opens on keyboard focus and closes on Escape', () => {
+    button().dispatchEvent(new FocusEvent('focusin', { bubbles: true }))
+    expect(pop()?.classList.contains('open')).toBe(true)
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    expect(pop()?.classList.contains('open')).toBe(false)
+  })
+
+  it('the slider and the scroll wheel set the player volume; a click on the button is left alone (mute stays YouTube\'s)', () => {
+    hover(button())
+    const range = pop()!.querySelector('input') as HTMLInputElement
+    range.value = '65'
+    range.dispatchEvent(new Event('input', { bubbles: true }))
+    expect(setVolume).toHaveBeenLastCalledWith(65)
+    const wheel = new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: -100 })
+    button().dispatchEvent(wheel)
+    expect(setVolume).toHaveBeenLastCalledWith(45) // 40 + one 5% step
+    expect(wheel.defaultPrevented).toBe(true)
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true })
+    button().dispatchEvent(click)
+    expect(click.defaultPrevented).toBe(false)
+  })
+
+  it('floats above everything and brings its own hover bridge', () => {
+    const css = ENHANCEMENTS_CSS.replace(/\/\*[\s\S]*?\*\//g, '')
+    expect(css).toMatch(/\.ytmd-volpop\s*\{[^}]*position:\s*fixed[^}]*z-index:\s*2147483000/)
+    expect(css).toMatch(/\.ytmd-volpop::after\s*\{[^}]*top:\s*100%/)
+  })
+
+  it('destroy() removes the card and gives the native slider back', () => {
+    hover(button())
+    ;(window as unknown as { __ytmdBar: { destroy(): void } }).__ytmdBar.destroy()
+    expect(pop()).toBeNull()
+    expect((document.getElementById('volume-slider') as HTMLElement).style.display).toBe('')
   })
 })

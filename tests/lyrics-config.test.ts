@@ -7,19 +7,18 @@ import { lyricsPlugin } from '../src/plugins/lyrics'
 
 describe('Better Lyrics page config', () => {
   it('maps stored settings to clamped page options', () => {
-    expect(buildPageConfig({ betterMode: true, wordAnimation: false, lyricsFont: 120, blur: 3, scrollSpeed: 9, globalOffset: 0.35, theaterViz: false })).toEqual({
+    expect(buildPageConfig({ betterMode: true, wordAnimation: false, lyricsFont: 120, blur: 3, scrollSpeed: 9, globalOffset: 0.35 })).toEqual({
       better: true,
       wordAnimation: false,
       fontScale: 1.2,
       blur: 3,
       scrollSpeed: 9,
-      globalOffset: 0.35,
-      theaterViz: false
+      globalOffset: 0.35
     })
   })
 
   it('has sane defaults for an empty / garbage settings object', () => {
-    expect(buildPageConfig({})).toEqual({ better: true, wordAnimation: true, fontScale: 1, blur: 1.5, scrollSpeed: 7, globalOffset: 0, theaterViz: true })
+    expect(buildPageConfig({})).toEqual({ better: true, wordAnimation: true, fontScale: 1, blur: 1.5, scrollSpeed: 7, globalOffset: 0 })
     const bad = buildPageConfig({ lyricsFont: 9999, blur: -4, scrollSpeed: 'x', globalOffset: 50 })
     expect(bad.fontScale).toBe(1.6)
     expect(bad.blur).toBe(0)
@@ -28,7 +27,7 @@ describe('Better Lyrics page config', () => {
   })
 
   it('declares every option as a plugin setting with a default', () => {
-    const keys = ['pageUi', 'betterMode', 'wordAnimation', 'lyricsFont', 'blur', 'scrollSpeed', 'globalOffset', 'theaterViz']
+    const keys = ['pageUi', 'betterMode', 'wordAnimation', 'lyricsFont', 'blur', 'scrollSpeed', 'globalOffset']
     for (const k of keys) {
       expect(k in lyricsPlugin.defaults, k).toBe(true)
       expect(lyricsPlugin.fields.some((f) => f.key === k), k).toBe(true)
@@ -36,11 +35,9 @@ describe('Better Lyrics page config', () => {
   })
 })
 
-describe('theater visualizer message', () => {
-  it('is accepted only as a strict boolean', () => {
-    expect(parseLyricsPageMessage(JSON.stringify({ type: 'viz', value: true }))).toEqual({ type: 'viz', value: true })
-    expect(parseLyricsPageMessage(JSON.stringify({ type: 'viz', value: 'on' }))).toBeNull()
-    expect(parseLyricsPageMessage(JSON.stringify({ type: 'viz' }))).toBeNull()
+describe('page messages', () => {
+  it('ignores the removed visualizer message', () => {
+    expect(parseLyricsPageMessage(JSON.stringify({ type: 'viz', value: true }))).toBeNull()
   })
 })
 

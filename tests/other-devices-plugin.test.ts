@@ -358,7 +358,7 @@ describe('Other Devices plugin', () => {
   it('coming back to the window refreshes right away (but not in a burst)', async () => {
     const t = await start()
     await vi.advanceTimersByTimeAsync(20_000)
-    expect(t.winListeners.size).toBe(3)
+    expect(t.winListeners.size).toBe(5) // show, restore, focus + hide, minimize
     const base = t.wc.executeJavaScript.mock.calls.length
     t.winListeners.get('focus')!() // just checked: too soon, nothing happens
     await vi.advanceTimersByTimeAsync(100)
@@ -369,6 +369,20 @@ describe('Other Devices plugin', () => {
     expect(t.wc.executeJavaScript.mock.calls.length).toBe(base + 1)
     t.dispose()
     expect(t.winListeners.size).toBe(0)
+  })
+
+  it('has no polling timer while the window is minimized or hidden in the tray, and re-arms it on return', async () => {
+    const t = await start()
+    const armed = vi.getTimerCount()
+    t.window.minimize()
+    t.winListeners.get('minimize')!()
+    expect(vi.getTimerCount()).toBe(armed - 1)
+    t.window.show()
+    t.winListeners.get('restore')!()
+    expect(vi.getTimerCount()).toBe(armed)
+    t.window.hide()
+    t.winListeners.get('hide')!()
+    expect(vi.getTimerCount()).toBe(armed - 1)
   })
 
   it('stops cleanly: no timers left, the chip is cleared', async () => {

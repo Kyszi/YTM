@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { execInPage, whenYtmReady } from '../../main/page-injector'
+import { execInPage, whenYtmSettled } from '../../main/page-injector'
 import { YTM_URL } from '../../shared/constants'
 import type { PluginDefinition } from '../types'
 import { isStillListeningDialog, pickConfirmIndex } from './dismiss'
@@ -76,9 +76,21 @@ export const playbackPolishPlugin: PluginDefinition = {
         ctx.log('could not save last-played', err)
       }
     }
-    const interval = setInterval(save, 5000)
+    // Armed only while there is something to write (a track is playing or changed): no timer when idle or paused.
+    let interval: NodeJS.Timeout | null = null
+    const flush = (): void => {
+      save()
+      dirty = false // an unsaveable state (ad, no track) is simply skipped; the next change re-arms the timer
+      if (interval) {
+        clearInterval(interval)
+        interval = null
+      }
+    }
     const unsubscribe = store.onChange(({ state, changed }) => {
-      if (ctx.settings.get().resumeLast) dirty = dirty || changed.length > 0
+      if (ctx.settings.get().resumeLast && changed.length > 0) {
+        dirty = true
+        if (!interval) interval = setInterval(flush, 5000)
+      }
       if (pauseOnceFor && state.videoId === pauseOnceFor && state.isPlaying) {
         pauseOnceFor = null
         void providers.active().pause().catch(() => undefined)
@@ -92,11 +104,11 @@ export const playbackPolishPlugin: PluginDefinition = {
       if (ctx.settings.get().dismissStillListening) execInPage(wc, `(${polishBridge.toString()})(${pickConfirmIndex.toString()}, ${isStillListeningDialog.toString()});`)
       else execInPage(wc, 'window.__ytmdPolish && (window.__ytmdPolish.enabled = false)')
     }
-    const stopReady = whenYtmReady(windows, inject)
+    const stopReady = whenYtmSettled(windows, inject)
     ctx.settings.onChange(inject)
 
     return () => {
-      clearInterval(interval)
+      if (interval) clearInterval(interval)
       unsubscribe()
       stopReady()
       save()

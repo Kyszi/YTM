@@ -94,30 +94,74 @@ describe('lyrics view: the frame loop is demand driven', () => {
 })
 
 describe('audio graph: timers exist only while their feature is on', () => {
+  // The graph listens on the document (media events do not bubble); the document outlives each test, so remove them.
+  const docListeners: [string, EventListenerOrEventListenerObject, boolean | AddEventListenerOptions | undefined][] = []
+  const realAdd = document.addEventListener.bind(document)
+  beforeEach(() => {
+    delete w['__ytmdAudio'] // a fresh graph bridge per test
+    document.addEventListener = ((t: string, l: EventListenerOrEventListenerObject, o?: boolean | AddEventListenerOptions) => {
+      docListeners.push([t, l, o])
+      realAdd(t, l, o)
+    }) as typeof document.addEventListener
+  })
+  afterEach(() => {
+    for (const [t, l, o] of docListeners.splice(0)) document.removeEventListener(t, l, o)
+    document.addEventListener = realAdd
+    delete w['__ytmdAudio']
+  })
+
   const inject = (): void => void new Function(`(${audioGraphBridge.toString()})();`)()
   const audio = () => w['__ytmdAudio']
+  /** A <video> whose paused state the test controls (jsdom's is read-only). */
+  const videoElement = (paused: boolean): HTMLVideoElement => {
+    document.body.innerHTML = '<video></video>'
+    const v = document.querySelector('video') as HTMLVideoElement
+    Object.defineProperty(v, 'paused', { configurable: true, get: () => paused })
+    return v
+  }
 
   it('has no timer at all when nothing is switched on', () => {
     inject()
     expect(vi.getTimerCount()).toBe(0) // it used to start four permanent intervals for every user
   })
 
-  it('each feature starts exactly its own timer and removes it again', () => {
+  it('each feature starts exactly its own timer while audio plays, and removes it again', () => {
+    videoElement(false)
     inject()
     audio().setDynamics({ fadeSeconds: 3 })
-    expect(vi.getTimerCount()).toBe(2) // fade + the graph check that fades need
+    expect(vi.getTimerCount()).toBe(1) // just the fade: the old 2 s "is the graph still there?" poll is gone (events replace it)
     audio().setDynamics({ fadeSeconds: 0 })
     expect(vi.getTimerCount()).toBe(0)
 
-    audio().setPlayback({ rate: 1.5, keepPitch: true, active: true })
+    audio().setPlayback({ rate: 1, keepPitch: true, active: true }) // rate 1: jsdom schedules its own timer for a rate change
     expect(vi.getTimerCount()).toBe(1)
     audio().setPlayback({ active: false })
+    vi.advanceTimersByTime(10) // lets jsdom's own one-shot media-event timer (from resetting the rate) fire
     expect(vi.getTimerCount()).toBe(0)
 
     audio().setEq({ enabled: true, gains: [], bassBoost: 0, boost: 100 })
-    expect(vi.getTimerCount()).toBe(1)
-    audio().setEq({ enabled: false, gains: [], bassBoost: 0, boost: 100 })
+    expect(vi.getTimerCount()).toBe(0) // an equalizer has no timer of its own any more
+  })
+
+  it('a paused player has no audio timers, and a flat equalizer builds no audio graph', () => {
+    const v = videoElement(true)
+    inject()
+    audio().setDynamics({ fadeSeconds: 3 })
+    audio().setPlayback({ rate: 1, keepPitch: true, active: true }) // rate 1: jsdom schedules its own timer for a rate change
     expect(vi.getTimerCount()).toBe(0)
+    expect(audio().status().hooked).toBe(false)
+    // pressing play arms them; pausing removes them again
+    Object.defineProperty(v, 'paused', { configurable: true, get: () => false })
+    v.dispatchEvent(new Event('play'))
+    expect(vi.getTimerCount()).toBe(2)
+    Object.defineProperty(v, 'paused', { configurable: true, get: () => true })
+    v.dispatchEvent(new Event('pause'))
+    expect(vi.getTimerCount()).toBe(0)
+    audio().setDynamics({ fadeSeconds: 0 })
+    audio().setPlayback({ active: false })
+    // flat EQ (all gains 0, no bass, 100 % preamp) changes nothing, so it never justifies a graph
+    audio().setEq({ enabled: true, gains: [0, 0, 0], bassBoost: 0, boost: 100 })
+    expect(audio().status().hooked).toBe(false)
   })
 
   it('only watches for device changes while an output device was chosen', () => {

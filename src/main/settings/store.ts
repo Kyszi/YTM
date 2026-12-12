@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import type { GeneralSettings, SettingValue } from '../../shared/types'
 import type { SecretBox } from '../security/secret-box'
@@ -20,7 +20,9 @@ export interface AppSettings {
 export const DEFAULT_GENERAL: GeneralSettings = {
   mediaKeys: 'native',
   launchAtLogin: false,
-  checkForUpdates: true
+  checkForUpdates: true,
+  hardwareAcceleration: true,
+  blockTelemetry: true
 }
 
 function defaults(): AppSettings {
@@ -75,10 +77,23 @@ export class SettingsStore {
 
   private load(): AppSettings {
     let raw: unknown
+    let text: string
     try {
-      raw = JSON.parse(readFileSync(this.filePath, 'utf8'))
+      text = readFileSync(this.filePath, 'utf8')
     } catch {
-      return defaults() // first run, or an unreadable file: start fresh (the broken file is overwritten on the next save)
+      return defaults() // first run: nothing to read
+    }
+    try {
+      // A UTF-8 byte-order mark (added by some editors and PowerShell's Set-Content) is not part of the JSON.
+      raw = JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text)
+    } catch {
+      // Unreadable: start fresh, but keep the broken file next to it instead of silently overwriting it on the next save.
+      try {
+        copyFileSync(this.filePath, this.filePath.replace(/\.json$/, '') + '.unreadable.json')
+      } catch {
+        /* best effort */
+      }
+      return defaults()
     }
     const { settings, changed } = migrateSettings(raw)
     const data: AppSettings = {

@@ -1,4 +1,5 @@
 /** Types shared by main, preload, renderer, plugins and tests. No runtime imports here. */
+import type { Recap, RangeRequest } from './recap'
 
 export type ProviderId = 'youtube-music' | 'soundcloud'
 
@@ -100,6 +101,10 @@ export interface GeneralSettings {
   mediaKeys: 'native' | 'global'
   launchAtLogin: boolean
   checkForUpdates: boolean
+  /** GPU rasterisation / compositing. Applied at launch (restart needed); turn off to compare GPU-process cost. */
+  hardwareAcceleration: boolean
+  /** Cancels YouTube's logging / analytics beacons (never playback, history, likes or playlists). Applies immediately. */
+  blockTelemetry: boolean
 }
 
 export interface LyricWord {
@@ -200,6 +205,12 @@ export interface CookieImportResult {
   message: string
 }
 
+/** Result of the Recap window's "Import Takeout History" button. */
+export interface ImportOutcome {
+  ok: boolean
+  message: string
+}
+
 export interface ShellApi {
   platform: string
   versions: { electron: string; chrome: string; node: string }
@@ -282,10 +293,6 @@ export interface ShellApi {
     /** Fired each time the palette is (re)opened. */
     onShow(cb: () => void): () => void
   }
-  viz: {
-    /** 32 frequency bands (0..255), ~30 fps, only while the lyrics view + visualizer are active. */
-    onFrame(cb: (bands: number[]) => void): () => void
-  }
   lyrics: {
     getCurrent(): Promise<LyricsPayload>
     onUpdate(cb: (payload: LyricsPayload) => void): () => void
@@ -296,6 +303,13 @@ export interface ShellApi {
     /** CSS variables (`--color-*`) the active theme sets on our own windows. */
     getVars(): Promise<Record<string, string>>
     onVars(cb: (vars: Record<string, string>) => void): () => void
+  }
+  recap: {
+    /** Stats for a timeframe, computed in main on demand (nothing is loaded until the Recap is opened). */
+    query(range: RangeRequest): Promise<Recap | null>
+    /** Opens a file dialog for Google Takeout's watch-history.json and merges it into the local history. */
+    importTakeout(): Promise<ImportOutcome>
+    close(): void
   }
   updates: {
     getStatus(): Promise<UpdateStatus>

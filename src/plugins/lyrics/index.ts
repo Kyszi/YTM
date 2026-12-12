@@ -1,6 +1,6 @@
 import { app, net } from 'electron'
 import { join } from 'node:path'
-import { execInPage, iife, whenYtmReady } from '../../main/page-injector'
+import { execInPage, whenYtmSettled } from '../../main/page-injector'
 import { IDLE_LYRICS, getLyrics, setLyrics } from '../../main/lyrics-state'
 import { sanitizeImageUrl } from '../../main/security/validators'
 import { prepareLines } from '../../shared/lyrics'
@@ -13,7 +13,6 @@ import { LyricsCache } from './cache'
 import { cleanTitle, plainToLines, trackKey } from './lrc'
 import { fetchLrclib } from './lrclib'
 import { OffsetStore } from './offsets'
-import { audioGraphBridge } from '../audio-graph/inject'
 import { attachLyricsPageRelay } from './relay'
 import { buildPageConfig } from './page-config'
 import { sanitizeYtmResult, ytmLyricsFetcher } from './ytm-fallback'
@@ -35,7 +34,6 @@ export const lyricsPlugin: PluginDefinition = {
     blur: 1.5,
     scrollSpeed: 7,
     globalOffset: 0,
-    theaterViz: true,
     mode: 'panel',
     fontSize: 'medium',
     cinema: false,
@@ -54,7 +52,6 @@ export const lyricsPlugin: PluginDefinition = {
     { type: 'range', key: 'blur', label: 'Blur on inactive lines', min: 0, max: 6, step: 0.5, unit: ' px' },
     { type: 'range', key: 'scrollSpeed', label: 'Auto-scroll speed', description: 'How quickly the active line glides to the center.', min: 2, max: 14, step: 1 },
     { type: 'range', key: 'globalOffset', label: 'Global timing offset', description: 'Applied to every song on top of its own offset. Positive = lyrics later.', min: -2, max: 2, step: 0.05, unit: ' s' },
-    { type: 'boolean', key: 'theaterViz', label: 'Visualizer bars in theater mode', description: 'Shows the audio visualizer along the bottom of the full-screen view.' },
     { type: 'section', key: 'side-panel', label: 'Side panel (press L)' },
     {
       type: 'select',
@@ -282,15 +279,7 @@ export const lyricsPlugin: PluginDefinition = {
       () => windows.ytmContents(),
       (message) => {
         if (message.type === 'offset') offsets.set(message.key, message.offset)
-        else if (message.type === 'better') ctx.settings.set({ betterMode: message.value })
-        else {
-          // Theater mode asked for the visualizer: turn it on, and off again on exit unless the plugin owns it.
-          const wc = windows.ytmContents()
-          const owned = ctx.services.settings.getPlugin('visualizer').enabled === true
-          if (wc && !wc.isDestroyed() && (message.value || !owned)) {
-            execInPage(wc, `${iife(audioGraphBridge)} window.__ytmdAudio.setViz({ enabled: ${message.value}, stream: false });`)
-          }
-        }
+        else ctx.settings.set({ betterMode: message.value })
       }
     )
 
@@ -311,7 +300,7 @@ export const lyricsPlugin: PluginDefinition = {
     windows.lyricsEnabled = true
     applyWindowSettings()
     schedule()
-    const stopReady = whenYtmReady(windows, injectPage)
+    const stopReady = whenYtmSettled(windows, injectPage)
     let previousPageUi = pageEnabled()
     ctx.settings.onChange(() => {
       applyWindowSettings()

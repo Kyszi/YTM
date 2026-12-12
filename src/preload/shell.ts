@@ -76,9 +76,6 @@ const api: ShellApi = {
     close: () => ipcRenderer.send(IPC.paletteClose),
     onShow: (cb) => subscribe<null>(IPC.paletteShow, () => cb())
   },
-  viz: {
-    onFrame: (cb) => subscribe<number[]>(IPC.vizFrame, cb)
-  },
   lyrics: {
     getCurrent: () => ipcRenderer.invoke(IPC.lyricsGet),
     onUpdate: (cb) => subscribe<LyricsPayload>(IPC.lyricsUpdate, cb),
@@ -88,6 +85,11 @@ const api: ShellApi = {
   appearance: {
     getVars: () => ipcRenderer.invoke(IPC.appearanceGet),
     onVars: (cb) => subscribe<Record<string, string>>(IPC.appearanceVars, cb)
+  },
+  recap: {
+    query: (range) => ipcRenderer.invoke(IPC.recapQuery, range),
+    importTakeout: () => ipcRenderer.invoke(IPC.recapImport),
+    close: () => ipcRenderer.send(IPC.recapClose)
   },
   updates: {
     getStatus: () => ipcRenderer.invoke(IPC.updatesGet),

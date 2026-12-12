@@ -75,7 +75,6 @@ export function playerBarBridge(describe: (codecs: string) => string): void {
     pill,
     button('Mini player', 'M19 7H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2zm0 10H5V9h14v8zm-6-3h5v-3h-5v3z', 'mini-player'),
     button('Equalizer & sound', 'M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z', 'eq'),
-    button('Audio visualizer', 'M4 14h2v6H4v-6zm4-6h2v12H8V8zm4-4h2v16h-2V4zm4 7h2v9h-2v-9zm4 3h2v6h-2v-6z', 'visualizer', true),
     button('Sleep timer', 'M12.3 3a9 9 0 1 0 8.7 11.4A7 7 0 0 1 12.3 3z', 'sleep'),
     button('Devices & integrations', 'M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-5v2h2v2H9v-2h2v-2H6a2 2 0 0 1-2-2V6zm2 0v9h12V6H6z', 'devices', true)
   )
@@ -107,6 +106,7 @@ export function playerBarBridge(describe: (codecs: string) => string): void {
     guarded(() => {
       pill.style.display = cfg.statusPill ? '' : 'none'
     })
+    guarded(hideNativeSlider)
   }
 
   /**
@@ -148,6 +148,210 @@ export function playerBarBridge(describe: (codecs: string) => string): void {
   doc.addEventListener('mousedown', onBarDrag, true)
   doc.addEventListener('dragstart', onBarDrag, true)
 
+  /**
+   * Volume popover. YouTube Music expands its own slider inline inside the bar (next to our status chip); that slider is
+   * hidden and replaced by a compact vertical one in a floating card ABOVE the speaker button. The button itself stays
+   * YouTube's own, so a click still mutes / unmutes. The card lives on <body> (the bar's backdrop blur would otherwise
+   * trap and clip it) with a z-index above the bar, the lyrics theater and the Better / Native pill. Hovering, focusing or
+   * scrolling the button opens it; a short close delay plus an invisible bridge lets the pointer travel up onto it.
+   */
+  const VOL_BTN =
+    'ytmusic-player-bar tp-yt-paper-icon-button.volume, ytmusic-player-bar #volume-button, ytmusic-player-bar [aria-label="Mute"], ytmusic-player-bar [aria-label="Unmute"]'
+  const VOL_NATIVE = 'ytmusic-player-bar #volume-slider, ytmusic-player-bar #expand-volume-slider, ytmusic-player-bar tp-yt-paper-slider.volume-slider'
+  const VOL_CLOSE_MS = 320
+  const VOL_STEP = 5
+  let volPop: any = null
+  let volRange: any = null
+  let volLabel: any = null
+  let volBtn: any = null
+  let volTimer: any = 0
+  let volDragging = false
+  let volDimmed: any = null
+  const hiddenNative: any[] = []
+
+  const volPlayer = (): any => {
+    const p = doc.getElementById('movie_player') as any
+    return p && typeof p.getVolume === 'function' ? p : null
+  }
+  const readVol = (): number => {
+    try {
+      const p = volPlayer()
+      if (p) return p.isMuted && p.isMuted() ? 0 : Math.min(100, Math.max(0, Math.round(Number(p.getVolume()) || 0)))
+    } catch {
+      /* fall back to the element */
+    }
+    const v = doc.querySelector('video') as HTMLVideoElement | null
+    return v ? (v.muted ? 0 : Math.round(v.volume * 100)) : 0
+  }
+  const paintVol = (n: number): void => {
+    if (!volRange) return
+    volRange.value = String(n)
+    volRange.style.setProperty('--v', n + '%')
+    volRange.setAttribute('aria-valuetext', n + '%')
+    volLabel.textContent = String(n)
+  }
+  const writeVol = (value: number): void => {
+    const n = Math.min(100, Math.max(0, Math.round(value)))
+    try {
+      const p = volPlayer()
+      if (p) {
+        p.setVolume(n)
+        if (n > 0 && p.isMuted && p.isMuted()) p.unMute()
+      } else {
+        const v = doc.querySelector('video') as HTMLVideoElement | null
+        if (v) {
+          v.volume = n / 100
+          if (n > 0) v.muted = false
+        }
+      }
+    } catch {
+      /* the player is mid-navigation */
+    }
+    paintVol(n)
+  }
+
+  const hideNativeSlider = (): void => {
+    doc.querySelectorAll(VOL_NATIVE).forEach((el: any) => {
+      if (el.style.getPropertyValue('display') === 'none') return
+      el.style.setProperty('display', 'none', 'important')
+      hiddenNative.push(el)
+    })
+  }
+
+  const buildVol = (): void => {
+    if (volPop && volPop.isConnected) return
+    const pop = doc.createElement('div')
+    pop.className = 'ytmd-volpop'
+    pop.setAttribute('role', 'group')
+    pop.setAttribute('aria-label', 'Volume')
+    const label = doc.createElement('span')
+    label.className = 'ytmd-volpop-val'
+    const track = doc.createElement('div')
+    track.className = 'ytmd-volpop-track'
+    const range = doc.createElement('input')
+    range.type = 'range'
+    range.min = '0'
+    range.max = '100'
+    range.step = '1'
+    range.className = 'ytmd-volpop-range'
+    range.setAttribute('aria-label', 'Volume')
+    range.addEventListener('input', () => writeVol(Number(range.value)))
+    range.addEventListener('pointerdown', () => {
+      volDragging = true
+    })
+    track.appendChild(range)
+    pop.append(label, track)
+    doc.body.appendChild(pop)
+    volPop = pop
+    volRange = range
+    volLabel = label
+  }
+
+  const dimPill = (on: boolean): void => {
+    if (volDimmed && (!on || !volDimmed.isConnected)) {
+      volDimmed.style.opacity = ''
+      volDimmed.style.pointerEvents = ''
+      volDimmed = null
+    }
+    if (!on || volDimmed || !volPop) return
+    // Only the Better / Native pill that would actually sit under the card gives way.
+    const pill = doc.querySelector('#ytmd-bl.on .bl-pill') as any
+    if (!pill) return
+    const a = pill.getBoundingClientRect()
+    const b = volPop.getBoundingClientRect()
+    if (a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top) {
+      pill.style.opacity = '0.12'
+      pill.style.pointerEvents = 'none'
+      volDimmed = pill
+    }
+  }
+  const volOpen = (): boolean => !!volPop && volPop.classList.contains('open')
+  const closeVol = (): void => {
+    if (volTimer) w.clearTimeout(volTimer)
+    volTimer = 0
+    if (volPop) volPop.classList.remove('open')
+    dimPill(false)
+  }
+  const cancelClose = (): void => {
+    if (volTimer) w.clearTimeout(volTimer)
+    volTimer = 0
+  }
+  const scheduleClose = (): void => {
+    if (volTimer || !volOpen()) return
+    volTimer = w.setTimeout(() => {
+      volTimer = 0
+      if (volDragging) return // released outside: closes on pointerup
+      if (volPop && (volPop.matches(':hover') || volPop.contains(doc.activeElement))) return
+      if (volBtn && (volBtn.matches(':hover') || volBtn === doc.activeElement || volBtn.contains(doc.activeElement))) return
+      closeVol()
+    }, VOL_CLOSE_MS)
+  }
+  const openVol = (btn: any): void => {
+    cancelClose()
+    volBtn = btn
+    buildVol()
+    hideNativeSlider()
+    paintVol(readVol())
+    const r = btn.getBoundingClientRect()
+    const pw = volPop.offsetWidth || 44
+    const ph = volPop.offsetHeight || 150
+    volPop.style.left = Math.round(Math.min(Math.max(8, r.left + r.width / 2 - pw / 2), Math.max(8, w.innerWidth - pw - 8))) + 'px'
+    volPop.style.top = Math.round(Math.max(8, r.top - ph - 8)) + 'px'
+    volPop.classList.add('open')
+    dimPill(true)
+  }
+
+  const onVolOver = (e: any): void => {
+    const t = e.target
+    if (!t || typeof t.closest !== 'function') return
+    const btn = t.closest(VOL_BTN)
+    if (btn) openVol(btn)
+    else if (volOpen()) {
+      if (volPop.contains(t)) cancelClose()
+      else scheduleClose()
+    }
+  }
+  const onVolOut = (e: any): void => {
+    if (!e.relatedTarget) scheduleClose() // the pointer left the window
+  }
+  const onVolFocus = (e: any): void => {
+    const t = e.target
+    if (!t || typeof t.closest !== 'function') return
+    const btn = t.closest(VOL_BTN)
+    if (btn) openVol(btn)
+    else if (volOpen() && !volPop.contains(t)) scheduleClose()
+  }
+  const onVolKey = (e: any): void => {
+    if (e.key === 'Escape' && volOpen()) closeVol()
+  }
+  const onVolUp = (): void => {
+    if (!volDragging) return
+    volDragging = false
+    scheduleClose()
+  }
+  const onVolWheel = (e: any): void => {
+    const t = e.target
+    if (!t || typeof t.closest !== 'function') return
+    const btn = t.closest(VOL_BTN)
+    if (!btn && !(volPop && volPop.contains(t))) return
+    if (e.cancelable) e.preventDefault()
+    if (e.deltaY === 0) return
+    if (btn) openVol(btn)
+    writeVol(readVol() + (e.deltaY < 0 ? VOL_STEP : -VOL_STEP))
+  }
+  const onVolChange = (e: any): void => {
+    if (!e.target || e.target.tagName !== 'VIDEO' || !volOpen() || volDragging) return
+    paintVol(readVol())
+  }
+  doc.addEventListener('mouseover', onVolOver, true)
+  doc.addEventListener('mouseout', onVolOut, true)
+  doc.addEventListener('focusin', onVolFocus, true)
+  doc.addEventListener('keydown', onVolKey, true)
+  doc.addEventListener('pointerup', onVolUp, true)
+  doc.addEventListener('pointercancel', onVolUp, true)
+  doc.addEventListener('wheel', onVolWheel, { capture: true, passive: false })
+  doc.addEventListener('volumechange', onVolChange, true)
+
   let lastQuality = 0
   const update = (): void => {
     mount()
@@ -180,31 +384,36 @@ export function playerBarBridge(describe: (codecs: string) => string): void {
     })
   }
 
-  // Play state and the codec badge follow the <video>'s own events; the heartbeat is only a slow safety net.
-  let hookedVideo: any = null
-  const onMedia = (): void => {
+  // Play state and the codec badge follow the <video>'s own events. Media events do not bubble, but a capturing listener
+  // on the document sees them for whichever <video> the page currently uses: no element hooking, no polling for it.
+  const onMedia = (e?: Event): void => {
+    if (e && e.target && (e.target as Element).tagName !== 'VIDEO') return
     lastQuality = 0
     update()
   }
   const MEDIA_EVENTS = ['play', 'pause', 'ended', 'loadedmetadata', 'emptied']
-  const hookVideo = (): void => {
-    const v = doc.querySelector('video')
-    if (!v || v === hookedVideo) return
-    if (hookedVideo) for (const name of MEDIA_EVENTS) hookedVideo.removeEventListener(name, onMedia)
-    hookedVideo = v
-    for (const name of MEDIA_EVENTS) v.addEventListener(name, onMedia)
-  }
+  for (const name of MEDIA_EVENTS) doc.addEventListener(name, onMedia, true)
+  // The 5 s heartbeat is only a safety net, and a hidden window or a paused player has nothing to refresh
+  // (the media events above wake it up the moment that changes).
   const heartbeat = (): void => {
     if (doc.hidden) return
-    hookVideo()
+    const v = doc.querySelector('video') as HTMLVideoElement | null
+    if (v && v.paused && mounted()) return
     update()
     // update() above already mounts a cluster that went missing (e.g. the player bar was replaced without a page-transition
     // event). If it is still not mounted the bar is not there yet: observe so it is mounted the moment it appears.
     if (!mounted()) watch()
   }
-  const timer = w.setInterval(heartbeat, 5000)
+  let timer = 0
+  const armHeartbeat = (): void => {
+    if (!timer && !doc.hidden) timer = w.setInterval(heartbeat, 5000)
+  }
+  const disarmHeartbeat = (): void => {
+    if (timer) w.clearInterval(timer)
+    timer = 0
+  }
+  armHeartbeat()
   update()
-  hookVideo()
 
   /**
    * ... and three ways to MOUNT that do not depend on timing, so the cluster appears however slowly the page loads:
@@ -267,7 +476,12 @@ export function playerBarBridge(describe: (codecs: string) => string): void {
     w.setTimeout(update, 600)
   }
   const onVisible = (): void => {
-    if (!doc.hidden) onNavigate()
+    if (doc.hidden) {
+      disarmHeartbeat() // hidden or minimized: no timer at all until the window is shown again
+      return
+    }
+    armHeartbeat()
+    onNavigate()
   }
   doc.addEventListener('yt-navigate-finish', onNavigate)
   doc.addEventListener('visibilitychange', onVisible)
@@ -291,9 +505,9 @@ export function playerBarBridge(describe: (codecs: string) => string): void {
       update()
     },
     destroy(): void {
-      w.clearInterval(timer)
+      disarmHeartbeat()
       observer.disconnect()
-      if (hookedVideo) for (const name of MEDIA_EVENTS) hookedVideo.removeEventListener(name, onMedia)
+      for (const name of MEDIA_EVENTS) doc.removeEventListener(name, onMedia, true)
       if (retryTimer) w.clearTimeout(retryTimer)
       if (scheduled) w.clearTimeout(scheduled)
       doc.removeEventListener('click', onBarClick, true)
@@ -301,6 +515,17 @@ export function playerBarBridge(describe: (codecs: string) => string): void {
       doc.removeEventListener('wheel', onBarWheel, true)
       doc.removeEventListener('mousedown', onBarDrag, true)
       doc.removeEventListener('dragstart', onBarDrag, true)
+      doc.removeEventListener('mouseover', onVolOver, true)
+      doc.removeEventListener('mouseout', onVolOut, true)
+      doc.removeEventListener('focusin', onVolFocus, true)
+      doc.removeEventListener('keydown', onVolKey, true)
+      doc.removeEventListener('pointerup', onVolUp, true)
+      doc.removeEventListener('pointercancel', onVolUp, true)
+      doc.removeEventListener('wheel', onVolWheel, true)
+      doc.removeEventListener('volumechange', onVolChange, true)
+      closeVol()
+      if (volPop) volPop.remove()
+      for (const el of hiddenNative) el.style.removeProperty('display')
       doc.removeEventListener('yt-navigate-finish', onNavigate)
       doc.removeEventListener('visibilitychange', onVisible)
       w.removeEventListener('focus', onNavigate)

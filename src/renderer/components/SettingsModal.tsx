@@ -426,6 +426,18 @@ function StartupPanel(): React.JSX.Element {
         <Switch checked={g.launchAtLogin} label="Launch at startup" onChange={(v) => patch({ launchAtLogin: v })} />
       </Section>
       <Section
+        title="Hardware acceleration"
+        description="Uses the GPU to draw the player. Turn it off to compare GPU-process memory and CPU use (software rendering is usually heavier on the CPU). Restart YTM Desktop after changing."
+      >
+        <Switch checked={g.hardwareAcceleration} label="Use hardware acceleration" onChange={(v) => patch({ hardwareAcceleration: v })} />
+      </Section>
+      <Section
+        title="Block YouTube telemetry"
+        description="Cancels YouTube's logging and analytics beacons (log_event, quality-of-experience pings, Google Analytics). Playback, watch history, likes and playlists are never touched. Applies immediately."
+      >
+        <Switch checked={g.blockTelemetry} label="Block telemetry requests" onChange={(v) => patch({ blockTelemetry: v })} />
+      </Section>
+      <Section
         title="Media keys"
         description={'"Native" uses Windows media controls (SMTC) with album art. Switch to "Global shortcuts" if another app steals your media keys. Restart after changing.'}
       >

@@ -18,16 +18,15 @@ export const BETTER_LYRICS_CSS = /* css */ `
 
 /* ---------- ambient backdrop */
 #ytmd-bl .bl-bg { position: absolute; inset: 0; overflow: hidden; background: #0a0a0c; }
+/* A 64x36 canvas stretched over the panel: the upscaling is the blur (no filter pass), colour grading is baked in. */
 #ytmd-bl .bl-art {
-  position: absolute; inset: -25%; background-size: cover; background-position: center;
-  filter: blur(54px) saturate(1.7) brightness(.85); opacity: 0; transform: translateZ(0);
-  transition: opacity 1.1s ease; animation: bl-drift 38s ease-in-out infinite alternate;
-  will-change: opacity, transform;
+  position: absolute; left: -25%; top: -25%; width: 150%; height: 150%; opacity: 0;
+  transition: opacity 1.1s ease; animation: bl-drift 38s ease-in-out infinite alternate; animation-play-state: paused;
 }
 #ytmd-bl .bl-art.on { opacity: .62; }
 #ytmd-bl.theater .bl-art.on { opacity: .85; }
 #ytmd-bl .bl-shade { position: absolute; inset: 0; background: linear-gradient(rgba(8,8,10,.50), rgba(8,8,10,.70)); }
-#ytmd-bl:not(.on) .bl-art { animation-play-state: paused; }
+#ytmd-bl.on.playing .bl-art { animation-play-state: running; }
 @keyframes bl-drift {
   from { transform: scale(1.05) translate3d(0, 0, 0) rotate(0deg); }
   to   { transform: scale(1.22) translate3d(-3%, 2%, 0) rotate(3deg); }
@@ -46,13 +45,13 @@ export const BETTER_LYRICS_CSS = /* css */ `
     repeating-radial-gradient(circle, #171717 0 2px, #0a0a0a 3px 4px);
   box-shadow: 0 12px 40px rgba(0,0,0,.55); animation: bl-spin 8s linear infinite; animation-play-state: paused;
 }
-#ytmd-bl.playing .bl-vinyl { animation-play-state: running; }
+#ytmd-bl.on.playing .bl-vinyl { animation-play-state: running; }
 @keyframes bl-spin { to { transform: rotate(360deg); } }
 #ytmd-bl .bl-cover-meta { margin-top: 24px; min-width: 0; }
 #ytmd-bl .bl-title { font-size: clamp(20px, 1.8vw, 30px); font-weight: 800; line-height: 1.15; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #ytmd-bl .bl-artist { margin-top: 4px; font-size: clamp(14px, 1.2vw, 20px); color: rgba(255,255,255,.65); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #ytmd-bl .bl-mesh {
-  display: none; position: absolute; inset: -20%; filter: blur(34px); will-change: transform;
+  display: none; position: absolute; inset: -20%; animation-play-state: paused; /* radial gradients are already soft: no blur filter */
   background:
     radial-gradient(40% 40% at 20% 30%, var(--ytm-glow, rgba(255,80,120,.35)), transparent 70%),
     radial-gradient(35% 45% at 82% 18%, color-mix(in srgb, var(--ytm-accent, #ff3d5a) 40%, transparent), transparent 70%),
@@ -64,7 +63,7 @@ export const BETTER_LYRICS_CSS = /* css */ `
   from { transform: translate3d(-3%, -2%, 0) scale(1); }
   to   { transform: translate3d(3%, 3%, 0) scale(1.15); }
 }
-#ytmd-bl:not(.on) .bl-mesh, #ytmd-bl:not(.on) .bl-vinyl { animation-play-state: paused; }
+#ytmd-bl.on.playing .bl-mesh { animation-play-state: running; }
 
 /* ---------- header (panel: just the source line; theater: source + close) */
 #ytmd-bl .bl-head { position: absolute; left: 0; right: 0; top: 0; z-index: 3; display: flex; align-items: flex-start; gap: 12px; padding: 12px 24px 0; pointer-events: none; }
@@ -90,14 +89,18 @@ export const BETTER_LYRICS_CSS = /* css */ `
 
 #ytmd-bl .bl-line {
   margin: .42em 0; font-size: calc(var(--bl-fs) * var(--bl-scale, 1)); font-weight: 700; line-height: 1.22; letter-spacing: -.01em;
-  transform-origin: left center; opacity: .35; filter: blur(var(--bl-blur, 1.4px)); cursor: pointer;
-  transition: opacity .45s ease, transform .5s cubic-bezier(.2,.8,.2,1), filter .45s ease;
+  transform-origin: left center; opacity: .35; cursor: pointer;
+  transition: opacity .45s ease, transform .5s cubic-bezier(.2,.8,.2,1);
   overflow-wrap: anywhere;
 }
 #ytmd-bl .bl-line:dir(rtl) { transform-origin: right center; }
-#ytmd-bl .bl-line.near { filter: blur(calc(var(--bl-blur, 1.4px) * .45)); opacity: .42; }
-#ytmd-bl .bl-line:hover { opacity: .75; filter: none; }
-#ytmd-bl .bl-line.active { opacity: 1; filter: none; transform: scale(1.05); }
+#ytmd-bl .bl-line.near { opacity: .42; }
+/* Per-line blur (one filter layer per line) only when a strong blur was chosen in the lyrics settings. */
+#ytmd-bl.blur-lines .bl-line { filter: blur(var(--bl-blur, 1.4px)); transition: opacity .45s ease, transform .5s cubic-bezier(.2,.8,.2,1), filter .45s ease; }
+#ytmd-bl.blur-lines .bl-line.near { filter: blur(calc(var(--bl-blur, 1.4px) * .45)); }
+#ytmd-bl.blur-lines .bl-line:hover, #ytmd-bl.blur-lines .bl-line.active { filter: none; }
+#ytmd-bl .bl-line:hover { opacity: .75; }
+#ytmd-bl .bl-line.active { opacity: 1; transform: scale(1.05); }
 #ytmd-bl .bl-line.active.rest { opacity: .55; }
 #ytmd-bl .bl-line.past { opacity: .3; }
 #ytmd-bl.is-plain .bl-line { opacity: .88; filter: none; cursor: default; transform: none; }
@@ -137,8 +140,7 @@ export const BETTER_LYRICS_CSS = /* css */ `
 #ytmd-bl .bl-btn:focus-visible { outline: 2px solid rgba(255,255,255,.8); outline-offset: 1px; }
 #ytmd-bl .bl-pill {
   position: absolute; right: 16px; bottom: 16px; z-index: 4; display: flex; align-items: center; gap: 2px; padding: 4px;
-  border-radius: 999px; background: rgba(28,28,32,.55); border: 1px solid rgba(255,255,255,.14);
-  -webkit-backdrop-filter: blur(18px) saturate(1.5); backdrop-filter: blur(18px) saturate(1.5);
+  border-radius: 999px; background: rgba(28,28,32,.86); border: 1px solid rgba(255,255,255,.14);
   box-shadow: 0 6px 24px rgba(0,0,0,.35); pointer-events: auto;
 }
 #ytmd-bl .bl-grp { display: inline-flex; align-items: center; }
@@ -154,8 +156,8 @@ export const BETTER_LYRICS_CSS = /* css */ `
 #ytmd-bl .bl-resume {
   all: unset; box-sizing: border-box; position: absolute; left: 50%; bottom: 20px; z-index: 4; cursor: pointer;
   transform: translate(-50%, 12px); opacity: 0; pointer-events: none; padding: 8px 16px; border-radius: 999px;
-  font: 600 13px/1 Roboto, 'Segoe UI', sans-serif; color: #fff; background: rgba(28,28,32,.6); border: 1px solid rgba(255,255,255,.18);
-  -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); transition: opacity .2s ease, transform .2s ease;
+  font: 600 13px/1 Roboto, 'Segoe UI', sans-serif; color: #fff; background: rgba(28,28,32,.88); border: 1px solid rgba(255,255,255,.18);
+  transition: opacity .2s ease, transform .2s ease;
 }
 #ytmd-bl .bl-resume.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
 #ytmd-bl .bl-resume:hover { background: rgba(60,60,66,.7); }
@@ -181,6 +183,9 @@ tp-yt-paper-tabs.ytmd-bl-virtual #selectionBar { transform: translateX(var(--bl-
 .ytmd-bl-bar-btn:hover { background: rgba(255,255,255,.1); color: #fff; }
 .ytmd-bl-bar-btn.active { color: #fff; background: rgba(255,255,255,.16); }
 .ytmd-bl-bar-btn:focus-visible { outline: 2px solid #fff; }
+
+/* Window hidden or minimized (the page script sets .win-hidden): every animation of this view stops. */
+#ytmd-bl.win-hidden, #ytmd-bl.win-hidden * { animation-play-state: paused !important; }
 
 @media (prefers-reduced-motion: reduce) {
   #ytmd-bl .bl-art, #ytmd-bl .bl-mesh, #ytmd-bl .bl-vinyl { animation: none; }

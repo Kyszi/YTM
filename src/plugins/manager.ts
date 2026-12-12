@@ -82,9 +82,18 @@ export class PluginManager {
     }))
   }
 
+  /** Starts every enabled plugin except those marked `deferStart` (see startDeferred). */
   async startAll(): Promise<void> {
     for (const d of this.definitions) {
-      if (this.isEnabled(d.id)) await this.start(d.id)
+      if (!d.deferStart && this.isEnabled(d.id)) await this.start(d.id)
+    }
+    this.emit()
+  }
+
+  /** Starts the enabled `deferStart` plugins; called once the music page has loaded. */
+  async startDeferred(): Promise<void> {
+    for (const d of this.definitions) {
+      if (d.deferStart && this.isEnabled(d.id)) await this.start(d.id)
     }
     this.emit()
   }

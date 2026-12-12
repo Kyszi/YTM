@@ -4,7 +4,6 @@ import { clampOffset } from '../../shared/lyrics'
 export type LyricsPageMessage =
   | { type: 'offset'; key: string; offset: number }
   | { type: 'better'; value: boolean }
-  | { type: 'viz'; value: boolean }
 
 const KEY = /^[0-9a-f]{40}$/
 
@@ -25,6 +24,5 @@ export function parseLyricsPageMessage(json: unknown): LyricsPageMessage | null 
     return { type: 'offset', key: m.key, offset: clampOffset(m.offset) }
   }
   if (m.type === 'better' && typeof m.value === 'boolean') return { type: 'better', value: m.value }
-  if (m.type === 'viz' && typeof m.value === 'boolean') return { type: 'viz', value: m.value }
   return null
 }

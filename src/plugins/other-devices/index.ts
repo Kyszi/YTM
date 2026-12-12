@@ -142,18 +142,39 @@ export const otherDevicesPlugin: PluginDefinition = {
       if (shouldPoll({ enabled: true, windowVisible: visible, localPlaying: store.getState().isPlaying, pageReady, now: Date.now(), lastPollAt, intervalMs })) void poll()
     }
 
-    // A slow check of "should I look now?"; the look itself is one small request.
-    const timer = setInterval(() => lookIfDue(POLL_INTERVAL_MS), CHECK_EVERY_MS)
-    timer.unref()
+    // A slow check of "should I look now?"; the look itself is one small request. The check only runs while the window is
+    // visible: a window hidden in the tray or minimized has no timer at all (shouldPoll would refuse anyway).
+    // Paused playback still polls on purpose: noticing a phone that took over is the point of this plugin.
+    let timer: NodeJS.Timeout | null = null
+    const windowShown = (): boolean => {
+      const win = windows.mainWindow
+      return !!win && !win.isDestroyed() && win.isVisible() && !win.isMinimized()
+    }
+    const syncTimer = (): void => {
+      if (windowShown()) {
+        if (!timer) {
+          timer = setInterval(() => lookIfDue(POLL_INTERVAL_MS), CHECK_EVERY_MS)
+          timer.unref()
+        }
+      } else if (timer) {
+        clearInterval(timer)
+        timer = null
+      }
+    }
+    syncTimer()
 
     // Coming back to the window (restored from the tray or the taskbar, or just focused) refreshes right away.
     const watchedWindow = windows.mainWindow
-    const onBack = (): void => lookIfDue(FOCUS_REFRESH_MS)
+    const onBack = (): void => {
+      syncTimer()
+      lookIfDue(FOCUS_REFRESH_MS)
+    }
     const listening = !!watchedWindow && typeof watchedWindow.on === 'function'
+    const SHOWN_EVENTS = ['show', 'restore', 'focus'] as const
+    const HIDDEN_EVENTS = ['hide', 'minimize'] as const
     if (listening) {
-      watchedWindow.on('show', onBack)
-      watchedWindow.on('restore', onBack)
-      watchedWindow.on('focus', onBack)
+      for (const e of SHOWN_EVENTS) watchedWindow.on(e as 'show', onBack)
+      for (const e of HIDDEN_EVENTS) watchedWindow.on(e as 'hide', syncTimer)
     }
 
     // The chip in the player bar asks to continue / dismiss through the whitelisted action channel.
@@ -176,11 +197,11 @@ export const otherDevicesPlugin: PluginDefinition = {
 
     ctx.setStatus({ state: 'Waiting for YouTube Music to load…', tone: 'info', canContinue: false })
     return () => {
-      clearInterval(timer)
+      if (timer) clearInterval(timer)
+      timer = null
       if (listening && !watchedWindow.isDestroyed()) {
-        watchedWindow.removeListener('show', onBack)
-        watchedWindow.removeListener('restore', onBack)
-        watchedWindow.removeListener('focus', onBack)
+        for (const e of SHOWN_EVENTS) watchedWindow.removeListener(e as 'show', onBack)
+        for (const e of HIDDEN_EVENTS) watchedWindow.removeListener(e as 'hide', syncTimer)
       }
       stopReady()
       unregister?.()

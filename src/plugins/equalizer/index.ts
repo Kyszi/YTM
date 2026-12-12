@@ -1,4 +1,4 @@
-import { execInPage, iife, whenYtmReady } from '../../main/page-injector'
+import { execInPage, iife, whenYtmSettled } from '../../main/page-injector'
 import type { SettingField } from '../../shared/types'
 import type { PluginDefinition, PluginSettings } from '../types'
 import { audioGraphBridge } from '../audio-graph/inject'
@@ -47,7 +47,7 @@ export const equalizerPlugin: PluginDefinition = {
       execInPage(wc, `${iife(audioGraphBridge)} window.__ytmdAudio.setEq(${config(ctx.settings.get(), enabled)});`)
     }
 
-    const stopReady = whenYtmReady(windows, () => push())
+    const stopReady = whenYtmSettled(windows, () => push())
 
     ctx.registerCommands(
       Object.entries(EQ_PRESETS).map(([id, p]) => ({

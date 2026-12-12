@@ -77,13 +77,38 @@ export function themeBridge(classify: (endpointJson: string) => string): void {
       )
     })
   }
-  tagEntries()
-  wireChips()
-  const tagTimer = setInterval(() => {
-    if (document.hidden) return
+  // Secondary tagging is not needed for the first paint: it runs when the page is idle (or 400 ms later), not in the
+  // startup burst. The 5 s re-check only exists while the window is visible (see onVisibility), never when it is hidden.
+  const idle = (fn: () => void): void => {
+    const ric = (w as any).requestIdleCallback
+    if (typeof ric === 'function') ric(fn, { timeout: 1500 })
+    else setTimeout(fn, 400)
+  }
+  idle(() => {
     tagEntries()
     wireChips()
-  }, 5000)
+  })
+  let tagTimer = 0
+  const armTagTimer = (): void => {
+    if (tagTimer || document.hidden) return
+    tagTimer = w.setInterval(() => {
+      tagEntries()
+      wireChips()
+    }, 5000)
+  }
+  const disarmTagTimer = (): void => {
+    if (tagTimer) w.clearInterval(tagTimer)
+    tagTimer = 0
+  }
+  // Hidden or minimized: stop the timer and tell the stylesheets (data-ytmd-hidden) to pause every animation and drop
+  // the live backdrop blurs, so nothing keeps compositing while nobody can see the window.
+  const onVisibility = (): void => {
+    root.toggleAttribute('data-ytmd-hidden', document.hidden)
+    if (document.hidden) disarmTagTimer()
+    else armTagTimer()
+  }
+  document.addEventListener('visibilitychange', onVisibility)
+  onVisibility()
   // Sidebar entries are re-rendered on page transitions: tag them right away (no flash of hidden items).
   const onNavigate = (): void => {
     setTimeout(() => {
@@ -139,7 +164,9 @@ export function themeBridge(classify: (endpointJson: string) => string): void {
     },
     destroy(): void {
       clearInterval(mountTimer)
-      clearInterval(tagTimer)
+      disarmTagTimer()
+      document.removeEventListener('visibilitychange', onVisibility)
+      root.removeAttribute('data-ytmd-hidden')
       document.removeEventListener('yt-navigate-finish', onNavigate)
       root.style.removeProperty('--ytmd-img-animate')
       FLAGS.forEach((k) => delete root.dataset[k])

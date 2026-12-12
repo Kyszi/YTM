@@ -55,9 +55,46 @@ describe('themes', () => {
       const vars = buildVars({ ...APPEARANCE_DEFAULTS, theme: t.id })
       expect(Object.keys(vars).every((k) => /^--ytmd?-[a-z0-9-]+$/.test(k))).toBe(true)
       const r = toRendererVars(vars)
-      expect(Object.keys(r).every((k) => /^--color-[a-z0-9-]+$/.test(k))).toBe(true)
+      expect(Object.keys(r).every((k) => /^--ytmd-[a-z0-9-]+$/.test(k))).toBe(true)
       expect(Object.values(r).every((v) => typeof v === 'string' && v.length > 0)).toBe(true)
     }
+  })
+
+  it('exposes the ten unified tokens, for every theme, to both the page and our own windows', () => {
+    const TOKENS = [
+      '--ytmd-bg-base',
+      '--ytmd-bg-surface',
+      '--ytmd-bg-elevated',
+      '--ytmd-bg-gradient',
+      '--ytmd-accent',
+      '--ytmd-accent-soft',
+      '--ytmd-accent-glow',
+      '--ytmd-border',
+      '--ytmd-text-primary',
+      '--ytmd-text-muted'
+    ]
+    for (const t of THEMES) {
+      const vars = buildVars({ ...APPEARANCE_DEFAULTS, theme: t.id })
+      const r = toRendererVars(vars)
+      for (const k of TOKENS) {
+        expect(vars[k], `${t.id} ${k}`).toBeTruthy()
+        expect(r[k], `${t.id} renderer ${k}`).toBe(vars[k])
+      }
+      expect(vars['--ytmd-bg-base']).toBe(t.bg)
+      expect(vars['--ytmd-text-primary']).toBe(t.fg)
+    }
+    // legacy names stay as aliases of the tokens
+    const v = buildVars(APPEARANCE_DEFAULTS)
+    expect(v['--ytmd-bg']).toBe(v['--ytmd-bg-base'])
+    expect(v['--ytmd-fg']).toBe(v['--ytmd-text-primary'])
+    expect(v['--ytm-accent']).toBe(v['--ytmd-accent'])
+  })
+
+  it('accent-soft and accent-glow follow the accent override', () => {
+    const v = buildVars({ ...APPEARANCE_DEFAULTS, accent: '#00ff88' })
+    expect(v['--ytmd-accent']).toBe('#00ff88')
+    expect(v['--ytmd-accent-soft']).toBe('rgba(0,255,136,0.16)')
+    expect(v['--ytmd-accent-glow']).toBe('rgba(0,255,136,0.35)')
   })
 
   it('slider values drive blur, dim and glass', () => {
@@ -86,6 +123,43 @@ describe('themes', () => {
     expect(a['--ytmd-ambient-a']).toBe('rgba(1,2,3,0.5)')
     expect(a['--ytmd-bg-gradient']).toContain('var(--ytmd-ambient-a)')
     expect(buildVars({ ...APPEARANCE_DEFAULTS, theme: 'synthwave' }, ambient)['--ytmd-accent']).toBe('#ff2fd0')
+  })
+
+  it('base CSS themes the whole app: every hardcoded #030303 / #212121 surface is re-pointed at a token', () => {
+    const css = buildBaseCss()
+    for (const sel of [
+      'ytmusic-app',
+      'ytmusic-app-layout',
+      '#nav-bar-background',
+      'ytmusic-guide-renderer',
+      '#guide-wrapper',
+      '#mini-guide-background',
+      'ytmusic-player-bar',
+      '#player-bar-background',
+      'ytmusic-browse-response',
+      'ytmusic-search-box',
+      'ytmusic-chip-cloud-renderer',
+      'ytmusic-menu-popup-renderer',
+      'tp-yt-iron-dropdown'
+    ]) {
+      expect(css, sel).toContain(sel)
+    }
+    // the palette variables YouTube Music resolves its backgrounds from
+    expect(css).toContain('--ytmusic-color-black4: var(--ytmd-bg-base)')
+    expect(css).toContain('--ytmusic-color-black1: var(--ytmd-bg-elevated)')
+    expect(css).toContain('--ytmusic-nav-bar: var(--ytmd-bg-surface-glass)')
+    // no raw hex of YouTube's own palette survives in the rules (comments may name them)
+    expect(css.replace(/\/\*[\s\S]*?\*\//g, '')).not.toMatch(/#030303|#212121/i)
+  })
+
+  it('the ambient layer is fixed, behind the content, and promoted so scrolling never repaints it', () => {
+    const css = buildBaseCss()
+    const layer = /#ytmd-bg \{([^}]*)\}/.exec(css)![1]
+    expect(layer).toContain('position: fixed')
+    expect(layer).toContain('z-index: -2')
+    expect(layer).toContain('contain: strict')
+    expect(/#ytmd-bg \.ytmd-grad \{([^}]*)\}/.exec(css)![1]).toContain('will-change: transform')
+    expect(css).toContain('html, body { background: transparent !important')
   })
 
   it('base CSS references variables only (so updates are setProperty-cheap)', () => {

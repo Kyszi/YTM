@@ -180,7 +180,6 @@ media-key feature flag, and now the two cache limits; none raises memory use.
 | `app-asset://` scheme | `bypassCSP` lets any page load from it | Only image files from `userData/backgrounds` can ever be returned; registered per session (UI + YouTube) |
 | Custom CSS editor | CSS is code-adjacent | Applied as a *user-origin stylesheet* via `insertCSS` (cannot run script), 40 KB cap, local user's own input only |
 | Lyrics (LRCLIB + YouTube) | Network fetch, text from a web page | Fixed https host; response parsed defensively (bounded lines/length, control chars stripped); YouTube text is bounded and sanitized; cache keys are SHA-1 hex only (no path from input); outages are never cached as "no lyrics" |
-| Audio graph / visualizer | Page-origin data into main | Frames validated (exactly 32 ints 0-255) and only accepted from the YouTube view's main frame; sent only to the lyrics view |
 | Command palette | Arbitrary command execution from a renderer | Commands are an allow-list registered in main; the renderer can only send an id (regex-checked); unknown ids ignored |
 | Settings import | Malicious file | ≤1 MB, strict schema: known plugins and keys only, exact value types, string caps; `__proto__` inert; token / image / launch-at-login never imported; user confirmation required |
 | Discord RPC | Local IPC | Talks only to Discord's local named pipe; frame decoder rejects oversized/invalid headers; presence strings and URLs sanitized; off by default |

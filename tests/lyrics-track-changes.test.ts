@@ -17,7 +17,8 @@ vi.mock('electron', () => ({ app: { getVersion: () => 'test' }, net: { fetch: vi
 vi.mock('../src/main/page-injector', () => ({
   execInPage: (_wc: unknown, code: string) => void h.pageCalls.push(code),
   iife: () => '',
-  whenYtmReady: () => () => undefined
+  whenYtmReady: () => () => undefined,
+  whenYtmSettled: () => () => undefined
 }))
 vi.mock('../src/plugins/lyrics/lrclib', () => ({
   fetchLrclib: (q: { title: string }) => new Promise((resolve, reject) => h.lookups.push({ title: q.title, resolve, reject }))

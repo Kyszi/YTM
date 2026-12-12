@@ -17,63 +17,6 @@ function useSmoothTime(currentTime: number, isPlaying: boolean, updatedAt: numbe
   return () => ref.current.currentTime + (ref.current.isPlaying ? (performance.now() - ref.current.at) / 1000 : 0)
 }
 
-/**
- * Frequency bars along the bottom edge, fed by the visualizer plugin (32 bands, ~30 fps over IPC). Mounted only while
- * the plugin is on with "also show in the lyrics view", which is also the only time the page streams frames.
- */
-function LyricsViz({ opacity }: { opacity: number }): React.JSX.Element {
-  const canvas = useRef<HTMLCanvasElement>(null)
-  useEffect(() => {
-    const el = canvas.current
-    const g = el?.getContext('2d')
-    if (!el || !g) return
-    const target = new Float32Array(32)
-    const shown = new Float32Array(32)
-    let lastFrame = 0
-    let raf = 0
-    // Demand driven: a frame is drawn only while bars are moving. Paused, or with the visualizer off, nothing is scheduled
-    // (a permanent 60 fps canvas loop keeps the GPU and compositor busy for nothing).
-    const schedule = (): void => {
-      if (!raf) raf = requestAnimationFrame(draw)
-    }
-    const off = window.ytmd.viz.onFrame((bands) => {
-      lastFrame = performance.now()
-      for (let i = 0; i < 32; i++) target[i] = (bands[i] ?? 0) / 255
-      schedule()
-    })
-    function draw(): void {
-      raf = 0
-      if (performance.now() - lastFrame > 400) target.fill(0) // frames stopped (paused): let the bars fall and stop
-      const dpr = window.devicePixelRatio || 1
-      const w = Math.round(el!.clientWidth * dpr)
-      const h = Math.round(el!.clientHeight * dpr)
-      if (el!.width !== w || el!.height !== h) {
-        el!.width = w
-        el!.height = h
-      }
-      g!.clearRect(0, 0, w, h)
-      g!.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--color-accent').trim() || '#ff3d5a'
-      const gap = 3 * dpr
-      const bw = w / 32 - gap
-      let moving = false
-      for (let i = 0; i < 32; i++) {
-        shown[i] = Math.max(target[i], shown[i] * 0.88) // quick attack, soft release
-        if (shown[i] < 0.004) shown[i] = 0
-        else moving = true
-        const bh = Math.max(2 * dpr, shown[i] * h)
-        g!.fillRect(i * (bw + gap) + gap / 2, h - bh, bw, bh)
-      }
-      if (moving) schedule()
-    }
-    schedule()
-    return () => {
-      cancelAnimationFrame(raf)
-      off()
-    }
-  }, [])
-  return <canvas ref={canvas} aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-24 w-full" style={{ opacity }} />
-}
-
 const setSetting = (patch: Record<string, string | boolean>): void => void window.ytmd.plugins.setSettings('lyrics', patch)
 
 export function LyricsView(): React.JSX.Element {
@@ -84,8 +27,6 @@ export function LyricsView(): React.JSX.Element {
   const cinema = settings?.cinema === true
   const sizeKey = (SIZE_ORDER as readonly string[]).includes(String(settings?.fontSize)) ? (settings!.fontSize as (typeof SIZE_ORDER)[number]) : 'medium'
   const [normal, active] = SIZES[sizeKey]
-  const viz = plugins.find((p) => p.id === 'visualizer')
-  const showViz = viz?.enabled === true && viz.settings['inLyrics'] === true
 
   const [lyrics, setLyrics] = useState<LyricsPayload>(IDLE)
   useEffect(() => {
@@ -169,8 +110,6 @@ export function LyricsView(): React.JSX.Element {
           <div className="absolute inset-0 bg-black/55" />
         </div>
       )}
-
-      {showViz && <LyricsViz opacity={Math.min(1, Math.max(0.1, Number(viz?.settings['opacity'] ?? 55) / 100))} />}
 
       <header
         className={`relative z-10 flex items-center gap-2 px-4 py-3 transition-opacity duration-300 ${

@@ -97,7 +97,7 @@ describe('Discord activity', () => {
 })
 
 describe('settings backup', () => {
-  const general = { mediaKeys: 'global' as const, launchAtLogin: true, checkForUpdates: false }
+  const general = { mediaKeys: 'global' as const, launchAtLogin: true, checkForUpdates: false, hardwareAcceleration: false, blockTelemetry: true }
   const plugins: KnownPlugin[] = [
     { id: 'appearance', enabled: true, defaults: { theme: 'midnight', blur: 18, imageFile: '' }, settings: { theme: 'synthwave', blur: 30, imageFile: 'secret-photo.png' } },
     { id: 'stream-deck-api', enabled: true, defaults: { port: 26538, requireToken: false, token: '' }, settings: { port: 26538, requireToken: true, token: 'SUPERSECRET' } },
@@ -109,7 +109,7 @@ describe('settings backup', () => {
     const json = JSON.stringify(file)
     expect(json).not.toContain('SUPERSECRET')
     expect(json).not.toContain('secret-photo.png')
-    expect(file.general).toEqual({ mediaKeys: 'global', checkForUpdates: false }) // no launchAtLogin
+    expect(file.general).toEqual({ mediaKeys: 'global', checkForUpdates: false, hardwareAcceleration: false, blockTelemetry: true }) // no launchAtLogin
     expect(file.plugins.appearance.settings).toEqual({ theme: 'synthwave', blur: 30 })
     expect(file.plugins.equalizer).toEqual({ enabled: false, settings: { preset: 'rock', band0: 5 } })
     expect(file.exportedAt).toBe('2026-01-02T03:04:05.000Z')

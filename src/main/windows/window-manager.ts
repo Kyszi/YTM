@@ -60,6 +60,7 @@ export class WindowManager {
   private lyricsView: WebContentsView | null = null
   private paletteView: WebContentsView | null = null
   private popoverView: WebContentsView | null = null
+  private recapView: WebContentsView | null = null
   private popoverKind: PopoverKind | null = null
   private lastNav: NavState = { canGoBack: false, canGoForward: false }
   private miniWindow: BrowserWindow | null = null
@@ -132,12 +133,12 @@ export class WindowManager {
    * Keeping each alive forever after one use costs tens of MB apiece, so a closed one is released after a while
    * (quick reopen stays instant; a long-closed one is recreated on demand).
    */
-  private releaseLater(name: 'settings' | 'palette' | 'popover' | 'lyrics', ms = 45_000): void {
+  private releaseLater(name: 'settings' | 'palette' | 'popover' | 'lyrics' | 'recap', ms = 45_000): void {
     const existing = this.releaseTimers.get(name)
     if (existing) clearTimeout(existing)
     const timer = setTimeout(() => {
       this.releaseTimers.delete(name)
-      const slots = { settings: 'settingsView', palette: 'paletteView', popover: 'popoverView', lyrics: 'lyricsView' } as const
+      const slots = { settings: 'settingsView', palette: 'paletteView', popover: 'popoverView', lyrics: 'lyricsView', recap: 'recapView' } as const
       const key = slots[name]
       const view = this[key]
       const win = this.mainWindow
@@ -293,6 +294,7 @@ export class WindowManager {
       this.lyricsView = null
       this.paletteView = null
       this.popoverView = null
+      this.recapView = null
       this.popoverKind = null
       if (this.miniWindow && !this.miniWindow.isDestroyed()) this.miniWindow.destroy()
       this.miniWindow = null
@@ -469,6 +471,7 @@ export class WindowManager {
     this.settingsView?.setBounds(below)
     this.paletteView?.setBounds(below)
     this.popoverView?.setBounds(below)
+    this.recapView?.setBounds(below)
     if (this.lyricsView) {
       const panelWidth = Math.min(460, width)
       this.lyricsView.setBounds(this.lyricsMode === 'full' ? below : { ...below, x: width - panelWidth, width: panelWidth })
@@ -565,6 +568,50 @@ export class WindowManager {
     win.contentView.removeChildView(this.settingsView)
     this.ytmContents()?.focus()
     this.releaseLater('settings')
+  }
+
+  // ------------------------------------------------------------ listening recap
+  isRecapOpen(): boolean {
+    const win = this.mainWindow
+    return !!win && !!this.recapView && win.contentView.children.includes(this.recapView)
+  }
+
+  /** True only for the Recap overlay (the one window that may query listening statistics or start a history import). */
+  isRecapSender(wc: WebContents): boolean {
+    return !!this.recapView && this.recapView.webContents === wc
+  }
+
+  /**
+   * The Recap dashboard is its own renderer view, created the first time it is opened and released shortly after it is
+   * closed again (see releaseLater): while it is closed it costs no memory and no CPU.
+   */
+  openRecap(): void {
+    const win = this.mainWindow
+    if (!win) return
+    if (!this.recapView) {
+      const view = new WebContentsView({ webPreferences: this.shellPrefs() })
+      view.setBackgroundColor('#00000000')
+      this.recapView = view
+      this.adopt(view.webContents)
+      void loadRenderer(view.webContents, 'recap')
+    }
+    this.keepAlive('recap')
+    win.contentView.addChildView(this.recapView) // topmost
+    this.layout()
+    this.recapView.webContents.focus()
+  }
+
+  closeRecap(): void {
+    const win = this.mainWindow
+    if (!win || !this.recapView || !this.isRecapOpen()) return
+    win.contentView.removeChildView(this.recapView)
+    this.ytmContents()?.focus()
+    this.releaseLater('recap')
+  }
+
+  toggleRecap(): void {
+    if (this.isRecapOpen()) this.closeRecap()
+    else this.openRecap()
   }
 
   // --------------------------------------------------------- command palette
@@ -699,12 +746,6 @@ export class WindowManager {
 
   private emitLyricsVisibility(): void {
     for (const cb of [...this.lyricsListeners]) cb()
-  }
-
-  /** Send to the lyrics view only (cheap path for visualizer frames). */
-  sendToLyrics(channel: string, payload: unknown): void {
-    const wc = this.lyricsView?.webContents
-    if (wc && !wc.isDestroyed() && this.isLyricsOpen()) wc.send(channel, payload)
   }
 
   openLyrics(): void {

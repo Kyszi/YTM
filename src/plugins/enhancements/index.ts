@@ -4,9 +4,8 @@ import { isYtmUrl } from '../../main/session/navigation-guard'
 import { execInPage, whenYtmReady } from '../../main/page-injector'
 import { IPC } from '../../shared/constants'
 import { describeAudioFormat } from '../../shared/themes'
-import { audioGraphBridge } from '../audio-graph/inject'
 import type { PluginDefinition } from '../types'
-import { TOGGLE_VISUALIZER_JS, parsePageAction } from './actions'
+import { parsePageAction } from './actions'
 import { ENHANCEMENTS_CSS } from './css'
 import { playerBarBridge } from './inject'
 
@@ -14,7 +13,7 @@ export const enhancementsPlugin: PluginDefinition = {
   id: 'enhancements',
   name: 'Player Bar Enhancements',
   description:
-    'Quick buttons on the player bar (mini player, equalizer, visualizer, sleep timer, devices), an audio quality badge (e.g. "Opus 251 • ~160kbps") and a compact live "Playing on this PC" status chip. The floating glass bar itself is configured under Theme.',
+    'Quick buttons on the player bar (mini player, equalizer, sleep timer, devices), an audio quality badge (e.g. "Opus 251 • ~160kbps") and a compact live "Playing on this PC" status chip. The floating glass bar itself is configured under Theme.',
   defaultEnabled: true,
   defaults: { quickButtons: true, qualityBadge: true, statusPill: true },
   fields: [
@@ -84,9 +83,6 @@ export const enhancementsPlugin: PluginDefinition = {
       switch (parsePageAction(value)) {
         case 'mini-player':
           windows.toggleMini()
-          break
-        case 'visualizer':
-          execInPage(wc, `(${audioGraphBridge.toString()})(); ${TOGGLE_VISUALIZER_JS}`)
           break
         case 'devices':
           windows.openSettings('devices')

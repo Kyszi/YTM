@@ -99,7 +99,7 @@ export function betterLyricsBridge(h: BridgeHelpers): void {
   let artUrl = ''
   let artActive = 0
   // Appearance / behaviour options pushed from the settings (see setConfig).
-  let cfg = { wordAnimation: true, scrollSpeed: 7.5, globalOffset: 0, theaterViz: false }
+  let cfg = { wordAnimation: true, scrollSpeed: 7.5, globalOffset: 0 }
   let video: any = null
   let tabRenderer: any = null
   let appLayout: any = null
@@ -110,7 +110,17 @@ export function betterLyricsBridge(h: BridgeHelpers): void {
   const root = el('div', 'ytmd-bl better')
   root.id = 'ytmd-bl'
   const bg = el('div', 'bl-bg')
-  const art = [el('div', 'bl-art'), el('div', 'bl-art')]
+  // The ambient backdrop is a 64x36 canvas that the compositor scales up (bilinear), which IS the blur: no full-screen
+  // `filter: blur()` pass, a few KB of texture instead of a ~150%-viewport one, and the colour grading is applied once
+  // while painting the thumbnail instead of on every frame.
+  const makeArt = (): HTMLCanvasElement => {
+    const c = doc.createElement('canvas')
+    c.className = 'bl-art'
+    c.width = 64
+    c.height = 36
+    return c
+  }
+  const art = [makeArt(), makeArt()]
   bg.append(art[0], art[1], el('div', 'bl-mesh'), el('div', 'bl-shade'))
 
   const scroll = el('div', 'bl-scroll')
@@ -184,6 +194,30 @@ export function betterLyricsBridge(h: BridgeHelpers): void {
     return t
   }
 
+  const paintBlurred = (cv: HTMLCanvasElement, img: HTMLImageElement): void => {
+    try {
+      const g = cv.getContext('2d')
+      if (!g || !img.naturalWidth || !img.naturalHeight) return
+      const imgRatio = img.naturalWidth / img.naturalHeight
+      const boxRatio = cv.width / cv.height
+      let sw = img.naturalWidth
+      let sh = img.naturalHeight
+      let sx = 0
+      let sy = 0
+      if (imgRatio > boxRatio) {
+        sw = sh * boxRatio
+        sx = (img.naturalWidth - sw) / 2
+      } else {
+        sh = sw / boxRatio
+        sy = (img.naturalHeight - sh) / 2
+      }
+      g.filter = 'saturate(1.7) brightness(.85)'
+      g.drawImage(img, sx, sy, sw, sh, 0, 0, cv.width, cv.height)
+    } catch {
+      /* a failed paint leaves the dark backdrop; lyrics still work */
+    }
+  }
+
   const setArt = (url: string): void => {
     if (url === artUrl) return
     artUrl = url
@@ -197,8 +231,8 @@ export function betterLyricsBridge(h: BridgeHelpers): void {
     const probe = new Image()
     probe.onload = () => {
       if (artUrl !== url) return
-      next.style.backgroundImage = 'url("' + url.replace(/["\\\n\r]/g, (c) => encodeURIComponent(c)) + '")'
-      coverArt.style.backgroundImage = next.style.backgroundImage
+      paintBlurred(next, probe)
+      coverArt.style.backgroundImage = 'url("' + url.replace(/["\\\n\r]/g, (c) => encodeURIComponent(c)) + '")'
       next.classList.add('on')
       prev.classList.remove('on')
       artActive = 1 - artActive
@@ -431,12 +465,9 @@ export function betterLyricsBridge(h: BridgeHelpers): void {
     if (notify) emit({ type: 'better', value: better })
   }
   const setTheater = (value: boolean): void => {
-    const was = theater
     theater = value
     if (theater && !better) setBetter(true, true)
     applyModes()
-    // Optionally run the audio visualizer along the bottom while in theater mode.
-    if (theater !== was && cfg.theaterViz) emit({ type: 'viz', value: theater })
   }
   toggle.addEventListener('click', () => setBetter(!better, true))
   theaterBtn.addEventListener('click', () => setTheater(!theater))
@@ -629,15 +660,44 @@ export function betterLyricsBridge(h: BridgeHelpers): void {
     if (!root.isConnected) doc.body.appendChild(root)
   }
   mount()
-  // Safety net and placement: once a second (and never while the tab is hidden), plus on page transitions.
+  // Safety net and placement: once a second while the page is visible, plus on page transitions. Nothing runs at all while
+  // the window is hidden or minimized (the interval is cleared and re-armed on visibilitychange), and a paused player with
+  // no lyrics on screen has nothing to place, so those ticks return immediately.
+  // Opening the player page is an attribute flip on <ytmusic-app-layout>, not a navigation: while the tick is idle
+  // (paused, player page closed) this one attribute observer is what wakes it again.
+  let layoutObserver: MutationObserver | null = null
+  let layoutWatched: Element | null = null
+  const watchLayout = (): void => {
+    if (!appLayout || appLayout === layoutWatched) return
+    layoutWatched = appLayout
+    if (layoutObserver) layoutObserver.disconnect()
+    layoutObserver = new MutationObserver(() => slowTick())
+    layoutObserver.observe(appLayout, { attributes: true, attributeFilter: ['player-page-open'] })
+  }
   const slowTick = (): void => {
     if (doc.hidden || destroyed) return
+    watchLayout()
+    const idle = !shown && !theater && !!appLayout && !appLayout.hasAttribute('player-page-open') && !!video && video.paused && root.isConnected
+    if (idle) return
     mount()
     place()
     if (shown) wake()
   }
-  const mountTimer = w.setInterval(slowTick, 1000)
-  const onShow = (): void => slowTick()
+  let mountTimer = 0
+  const armTick = (): void => {
+    if (!mountTimer && !doc.hidden && !destroyed) mountTimer = w.setInterval(slowTick, 1000)
+  }
+  const disarmTick = (): void => {
+    if (mountTimer) w.clearInterval(mountTimer)
+    mountTimer = 0
+  }
+  const onShow = (): void => {
+    root.classList.toggle('win-hidden', doc.hidden)
+    if (doc.hidden) disarmTick()
+    else armTick()
+    slowTick()
+  }
+  armTick()
   doc.addEventListener('visibilitychange', onShow)
   doc.addEventListener('yt-navigate-finish', onShow)
 
@@ -686,7 +746,6 @@ export function betterLyricsBridge(h: BridgeHelpers): void {
       blur?: number
       scrollSpeed?: number
       globalOffset?: number
-      theaterViz?: boolean
     }): void {
       if (!config) return
       if (typeof config.better === 'boolean' && config.better !== better) setBetter(config.better, false)
@@ -697,12 +756,14 @@ export function betterLyricsBridge(h: BridgeHelpers): void {
       cfg = {
         wordAnimation: config.wordAnimation === undefined ? cfg.wordAnimation : !!config.wordAnimation,
         scrollSpeed: num(config.scrollSpeed, 2, 14, cfg.scrollSpeed),
-        globalOffset: num(config.globalOffset, -5, 5, cfg.globalOffset),
-        theaterViz: config.theaterViz === undefined ? cfg.theaterViz : !!config.theaterViz
+        globalOffset: num(config.globalOffset, -5, 5, cfg.globalOffset)
       }
       root.classList.toggle('no-words', !cfg.wordAnimation)
       root.style.setProperty('--bl-scale', String(num(config.fontScale, 0.7, 1.6, 1)))
-      root.style.setProperty('--bl-blur', num(config.blur, 0, 6, 1.4) + 'px')
+      const blurPx = num(config.blur, 0, 6, 1.4)
+      root.style.setProperty('--bl-blur', blurPx + 'px')
+      // Per-line blur filters cost a layer each: only when the user picked a deliberately strong blur.
+      root.classList.toggle('blur-lines', blurPx > 2)
       layoutDirty = true
       wake()
     },
@@ -715,7 +776,8 @@ export function betterLyricsBridge(h: BridgeHelpers): void {
     destroy(): void {
       destroyed = true
       w.cancelAnimationFrame(raf)
-      w.clearInterval(mountTimer)
+      disarmTick()
+      if (layoutObserver) layoutObserver.disconnect()
       doc.removeEventListener('visibilitychange', onShow)
       doc.removeEventListener('yt-navigate-finish', onShow)
       if (hookedVideo) for (const name of ['play', 'playing', 'seeked', 'ratechange', 'loadedmetadata']) hookedVideo.removeEventListener(name, wake)

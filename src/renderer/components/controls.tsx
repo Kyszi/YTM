@@ -8,7 +8,7 @@ export function Switch(props: { checked: boolean; onChange: (v: boolean) => void
       aria-checked={props.checked}
       aria-label={props.label}
       onClick={() => props.onChange(!props.checked)}
-      className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${props.checked ? 'bg-accent' : 'bg-[#34344a]'}`}
+      className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${props.checked ? 'bg-accent' : 'bg-fg/25'}`}
     >
       <span
         className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-all ${props.checked ? 'left-[18px]' : 'left-0.5'}`}
