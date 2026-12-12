@@ -45,6 +45,12 @@ function Scrub(props: { current: number; duration: number; onSeek: (t: number) =
     return r && r.width > 0 ? Math.min(1, Math.max(0, (clientX - r.left) / r.width)) : 0
   }
   const pct = props.duration > 0 ? Math.min(100, (props.current / props.duration) * 100) : 0
+  // Normal playback moves the bar by a fraction of a pixel per update (two a second), which needs no animation. Only a
+  // jump (seek, new track) glides. A 500 ms width transition on every update kept the window doing layout and paint
+  // on every display frame for as long as music played.
+  const last = useRef(pct)
+  const glide = Math.abs(pct - last.current) * props.duration > 150 /* more than 1.5 s of the track, in percent-seconds */
+  last.current = pct
   return (
     <div
       ref={ref}
@@ -58,7 +64,7 @@ function Scrub(props: { current: number; duration: number; onSeek: (t: number) =
       onMouseLeave={() => setHover(null)}
       onClick={(e) => props.duration > 0 && props.onSeek(fraction(e.clientX) * props.duration)}
     >
-      <div className="h-full rounded-full bg-accent transition-[width] duration-500 ease-linear" style={{ width: `${pct}%` }} />
+      <div className={`h-full rounded-full bg-accent ${glide ? 'transition-[width] duration-500 ease-linear' : ''}`} style={{ width: `${pct}%` }} />
       {hover !== null && props.duration > 0 && (
         <span
           className="pointer-events-none absolute -top-6 -translate-x-1/2 rounded bg-black/80 px-1.5 py-0.5 text-[10px] tabular-nums"

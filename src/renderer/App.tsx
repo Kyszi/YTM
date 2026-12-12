@@ -1,5 +1,4 @@
 import { Suspense, lazy, useEffect, useState } from 'react'
-import { Titlebar } from './components/Titlebar'
 
 // One bundle per window type. The title bar (always running) no longer parses the Settings UI, the lyrics view and
 // the equalizer panel it never shows; each window loads only its own code.
@@ -52,5 +51,6 @@ export function App(): React.JSX.Element {
   if (route === 'palette') return page(<CommandPalette />)
   if (route === 'popover') return page(<Popover />)
   if (route === 'recap') return page(<Recap />)
-  return <Titlebar />
+  // The title bar has its own page without React (titlebar.html / titlebar.ts); nothing else is routed here.
+  return <></>
 }
