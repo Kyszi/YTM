@@ -18,7 +18,7 @@ export interface ScrobbleSink {
 
 /** Standard rule (Last.fm / ListenBrainz): tracks over 30 s count after half their length or 4 minutes. */
 export const MIN_TRACK_SECONDS = 30
-export const MAX_THRESHOLD_SECONDS = 240
+const MAX_THRESHOLD_SECONDS = 240
 
 export function scrobbleThreshold(duration: number): number {
   return Math.min(duration / 2, MAX_THRESHOLD_SECONDS)
