@@ -295,10 +295,32 @@ export function playerBridge(): void {
   let waitForBar: MutationObserver | null = null
   let barTimer: any = null
 
+  // While music plays, YouTube Music rewrites the progress slider and the time text several times a second, and the
+  // app's own bar additions (status pill, quality badge, quick buttons, volume popup) change too. None of that is
+  // something the snapshot reads (the position comes from the <video>'s timeupdate, above), so those mutations must not
+  // each cost a full snapshot, a JSON compare and an IPC message.
+  const NOISE = '#progress-bar, .time-info, #hover-time-info, #ytmd-status, .ytmd-quality, .ytmd-bar-actions, .ytmd-volpop'
+  const isNoise = (r: MutationRecord): boolean => {
+    const node = r.target as Node
+    const el = node.nodeType === 1 ? (node as Element) : node.parentElement
+    try {
+      return !!el && !!el.closest(NOISE)
+    } catch {
+      return false
+    }
+  }
   const attachBar = (bar: Element): void => {
     observedBar = bar
     if (barObserver) barObserver.disconnect()
-    barObserver = new MutationObserver(() => {
+    barObserver = new MutationObserver((records) => {
+      let relevant = false
+      for (const r of records) {
+        if (!isNoise(r)) {
+          relevant = true
+          break
+        }
+      }
+      if (!relevant) return
       clearTimeout(barTimer)
       barTimer = setTimeout(() => emit(), 60)
     })

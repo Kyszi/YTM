@@ -77,4 +77,37 @@ if (host === 'music.youtube.com') {
     const detail = (event as CustomEvent<unknown>).detail
     if (typeof detail === 'string') ipcRenderer.send(IPC_YTM_STATE, detail)
   })
+
+  // Memory release in the background. Browsing YouTube Music leaves every thumbnail and response of earlier pages in
+  // Blink's in-memory cache. Once the window has been hidden (tray, minimized) with nothing playing for a minute, that
+  // cache is dropped: what is still on screen stays (it is in use), the rest is refilled from the disk cache if it is
+  // ever needed again. Nothing runs while the window is visible or music plays, and it happens once per hidden spell.
+  let releaseTimer: ReturnType<typeof setTimeout> | null = null
+  let released = false
+  const isPlaying = (): boolean => {
+    const v = document.querySelector('video') as HTMLVideoElement | null
+    return !!v && !v.paused && !v.ended
+  }
+  const armRelease = (): void => {
+    if (releaseTimer) clearTimeout(releaseTimer)
+    releaseTimer = null
+    if (!document.hidden) {
+      released = false
+      return
+    }
+    if (released || isPlaying()) return
+    releaseTimer = setTimeout(() => {
+      releaseTimer = null
+      if (!document.hidden || isPlaying()) return
+      released = true
+      try {
+        webFrame.clearCache()
+      } catch {
+        /* best effort */
+      }
+    }, 60_000)
+  }
+  document.addEventListener('visibilitychange', armRelease)
+  // Media events do not bubble: capture them on the document, for whichever <video> the page uses.
+  for (const name of ['play', 'pause', 'ended']) document.addEventListener(name, armRelease, true)
 }
