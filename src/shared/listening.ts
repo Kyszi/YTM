@@ -25,9 +25,9 @@ export interface PlayRecord {
 }
 
 /** A listen counts once the track has played this long (seconds) ... */
-export const MIN_LISTEN_SECONDS = 30
+const MIN_LISTEN_SECONDS = 30
 /** ... or this share of its length, whichever comes first (so a 40 s interlude counts at 20 s, a 4 min song at 30 s). */
-export const MIN_LISTEN_FRACTION = 0.5
+const MIN_LISTEN_FRACTION = 0.5
 
 export function listenThreshold(durationSeconds: number): number {
   if (!Number.isFinite(durationSeconds) || durationSeconds <= 0) return MIN_LISTEN_SECONDS

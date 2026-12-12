@@ -24,9 +24,6 @@ export function findActiveIndex(lines: readonly LyricLine[], time: number): numb
   return ans
 }
 
-/** Largest sync offset the UI allows, in seconds (either direction). */
-export const MAX_OFFSET = 10
-
 /**
  * Offset convention: a POSITIVE offset makes the lyrics appear LATER (use it when they show up too early),
  * a negative one earlier. Result is rounded to 10 ms and limited to +-10 s; garbage becomes 0.

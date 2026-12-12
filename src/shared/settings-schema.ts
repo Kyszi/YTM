@@ -46,7 +46,7 @@ export const PLUGIN_TAB: Record<string, SettingsTabId> = {
 }
 
 /** Display order of plugin cards inside a category. */
-export const PLUGIN_ORDER = [
+const PLUGIN_ORDER = [
   'enhancements',
   'library',
   'sound',
@@ -107,16 +107,16 @@ export function matchesQuery(haystack: string, query: string): boolean {
   return q.split(' ').every((term) => h.includes(term))
 }
 
-export function pluginText(p: Pick<PluginInfo, 'name' | 'description' | 'fields'>): string {
+function pluginText(p: Pick<PluginInfo, 'name' | 'description' | 'fields'>): string {
   const fields = p.fields.map((f) => `${f.label} ${'description' in f && f.description ? f.description : ''}`).join(' ')
   return `${p.name} ${p.description} ${fields}`
 }
 
-export function pluginMatches(p: Pick<PluginInfo, 'name' | 'description' | 'fields'>, query: string): boolean {
+function pluginMatches(p: Pick<PluginInfo, 'name' | 'description' | 'fields'>, query: string): boolean {
   return matchesQuery(pluginText(p), query)
 }
 
-export function panelMatches(panel: PanelDef, query: string): boolean {
+function panelMatches(panel: PanelDef, query: string): boolean {
   return matchesQuery(`${panel.title} ${panel.keywords}`, query)
 }
 
@@ -129,7 +129,7 @@ export function pluginsForTab<T extends Pick<PluginInfo, 'id'>>(plugins: T[], ta
   return plugins.filter((p) => tabOfPlugin(p.id) === tab && !PANEL_PLUGINS.has(p.id)).sort((a, b) => rank(a.id) - rank(b.id))
 }
 
-export interface SearchResults<T> {
+interface SearchResults<T> {
   plugins: T[]
   panels: PanelDef[]
   /** How many hits each category has (drives the badges in the sidebar). */

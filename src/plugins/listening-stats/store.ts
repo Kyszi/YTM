@@ -5,7 +5,7 @@ import { cleanThumbnail, mergePlays, parseHistoryLines, serializePlay } from '..
 import type { PlayRecord } from '../../shared/listening'
 
 /** Above this the history file is not read into memory in one go (a runaway or foreign file); ~1.5 million listens. */
-export const MAX_HISTORY_BYTES = 400 * 1024 * 1024
+const MAX_HISTORY_BYTES = 400 * 1024 * 1024
 
 /**
  * The listening history: one JSON object per line in userData/listening-history.jsonl.

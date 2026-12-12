@@ -36,7 +36,7 @@ export class PlayCounter {
     if (s.videoId !== this.videoId) {
       this.flush()
       this.begin(s)
-    } else if (this.qualified && s.currentTime < 5 && this.lastTime > 20 && this.lastTime - s.currentTime > 15) {
+    } else if (this.restarted(s)) {
       this.flush() // the same track started over (repeat one, or a replay)
       this.begin(s)
     }
@@ -74,6 +74,20 @@ export class PlayCounter {
     this.played = 0
     this.startedAt = 0
     this.lastTime = 0
+  }
+
+  /**
+   * Back at the start after playing most of it. The marks (near 0 s, from past 20 s, a jump of over 15 s) scale down
+   * for short tracks, which never get past 20 s: otherwise looping a 16 s interlude would stay one listen forever.
+   */
+  private restarted(s: Snapshot): boolean {
+    const d = Number.isFinite(s.duration) && s.duration > 0 ? s.duration : Infinity
+    return (
+      this.qualified &&
+      s.currentTime < Math.min(5, d * 0.25) &&
+      this.lastTime > Math.min(20, d * 0.6) &&
+      this.lastTime - s.currentTime > Math.min(15, d * 0.5)
+    )
   }
 
   private begin(s: Snapshot): void {

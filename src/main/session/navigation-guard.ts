@@ -1,5 +1,4 @@
 import type { WebContents } from 'electron'
-import { YTM_URL } from '../../shared/constants'
 import { openExternalSafe } from '../security/external'
 import { isFirstPartyUrl } from '../security/validators'
 
@@ -103,5 +102,3 @@ export function lockdownRenderer(wc: WebContents): void {
   })
   wc.on('will-attach-webview', (event) => event.preventDefault())
 }
-
-export const DEFAULT_START_URL = YTM_URL

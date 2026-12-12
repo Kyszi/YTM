@@ -10,7 +10,7 @@ import { isPlainObject, sanitizeGeneralPatch } from './security/validators'
  */
 
 export const BACKUP_APP = 'ytm-desktop'
-export const BACKUP_VERSION = 1
+const BACKUP_VERSION = 1
 export const MAX_BACKUP_BYTES = 1_000_000
 const MAX_STRING = 50_000
 

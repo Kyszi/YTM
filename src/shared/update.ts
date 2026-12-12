@@ -13,7 +13,7 @@ export const LATEST_RELEASE_API = `https://api.github.com/repos/${RELEASE_OWNER}
 
 /** Release asset names, as electron-builder.yml (`artifactName`) produces them. */
 export const SETUP_ASSET = (version: string): string => `YTM-Desktop-Setup-${version}.exe`
-export const PORTABLE_ASSET = (version: string): string => `YTM-Desktop-Portable-${version}.exe`
+const PORTABLE_ASSET = (version: string): string => `YTM-Desktop-Portable-${version}.exe`
 
 const VERSION = /^\d{1,4}\.\d{1,4}\.\d{1,4}(?:-[0-9A-Za-z.]{1,24})?$/
 

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 
-export const SPONSORBLOCK_API = 'https://sponsor.ajay.app/api/skipSegments'
+const SPONSORBLOCK_API = 'https://sponsor.ajay.app/api/skipSegments'
 
 /** Setting key -> SponsorBlock category. `music_offtopic` is the "non-music section" category. */
 export const CATEGORIES = {

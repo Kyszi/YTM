@@ -1,7 +1,7 @@
 import type { LyricLine } from '../../shared/types'
 import { cleanArtist, cleanTitle, parseLrc, plainToLines } from './lrc'
 
-export const LRCLIB_BASE = 'https://lrclib.net/api'
+const LRCLIB_BASE = 'https://lrclib.net/api'
 
 export interface TrackQuery {
   title: string
