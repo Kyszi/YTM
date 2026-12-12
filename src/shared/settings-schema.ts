@@ -46,7 +46,7 @@ export const PLUGIN_TAB: Record<string, SettingsTabId> = {
 }
 
 /** Display order of plugin cards inside a category. */
-export const PLUGIN_ORDER = [
+const PLUGIN_ORDER = [
   'enhancements',
   'library',
   'sound',
@@ -112,11 +112,11 @@ function pluginText(p: Pick<PluginInfo, 'name' | 'description' | 'fields'>): str
   return `${p.name} ${p.description} ${fields}`
 }
 
-export function pluginMatches(p: Pick<PluginInfo, 'name' | 'description' | 'fields'>, query: string): boolean {
+function pluginMatches(p: Pick<PluginInfo, 'name' | 'description' | 'fields'>, query: string): boolean {
   return matchesQuery(pluginText(p), query)
 }
 
-export function panelMatches(panel: PanelDef, query: string): boolean {
+function panelMatches(panel: PanelDef, query: string): boolean {
   return matchesQuery(`${panel.title} ${panel.keywords}`, query)
 }
 
